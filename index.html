@@ -1,0 +1,462 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Triangle Math Exercise</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .container {
+            text-align: center;
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px #0002;
+            width: 430px;
+            max-width: 90%;
+        }
+
+        .scoreboard {
+            display: flex;
+            justify-content: space-around;
+            gap: 10px;
+            margin: 20px 0;
+        }
+
+        .score-box {
+            padding: 12px;
+            border-radius: 8px;
+            flex: 1;
+            background: #f1f5f9;
+        }
+
+        .score-box strong {
+            display: block;
+            font-size: 24px;
+        }
+
+        .correct-score {
+            color: #16a34a;
+        }
+
+        .wrong-score {
+            color: #dc2626;
+        }
+
+        .progress {
+            color: #64748b;
+            font-weight: bold;
+        }
+
+        .triangle-container {
+            position: relative;
+            width: 420px;
+            height: 350px;
+            max-width: 100%;
+            margin: 30px auto;
+        }
+
+        svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .angle {
+            position: absolute;
+            width: 65px;
+            padding: 9px 3px;
+            text-align: center;
+            border: 2px solid #64748b;
+            border-radius: 7px;
+            font-size: 17px;
+            background: white;
+            z-index: 2;
+            box-sizing: border-box;
+        }
+
+        .angle-a {
+            left: 50%;
+            top: 65px;
+            transform: translateX(-50%);
+        }
+
+        .angle-b {
+            left: 45px;
+            bottom: 45px;
+        }
+
+        .angle-c {
+            right: 45px;
+            bottom: 45px;
+        }
+
+        .side {
+            position: absolute;
+            background: white;
+            color: #2563eb;
+            font-size: 18px;
+            font-weight: bold;
+            padding: 5px 10px;
+            border-radius: 6px;
+            border: 1px solid #bfdbfe;
+            z-index: 2;
+        }
+
+        .side-a {
+            left: 55px;
+            top: 155px;
+            transform: rotate(-52deg);
+        }
+
+        .side-b {
+            right: 55px;
+            top: 155px;
+            transform: rotate(52deg);
+        }
+
+        .side-c {
+            left: 50%;
+            bottom: 5px;
+            transform: translateX(-50%);
+        }
+
+        button {
+            padding: 12px 20px;
+            margin: 8px 4px;
+            border: none;
+            border-radius: 7px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .check {
+            background: #2563eb;
+            color: white;
+        }
+
+        .new {
+            background: #16a34a;
+            color: white;
+        }
+
+        .restart {
+            background: #7c3aed;
+            color: white;
+        }
+
+        #result {
+            margin-top: 20px;
+            font-size: 17px;
+            font-weight: bold;
+            min-height: 25px;
+        }
+
+        @media(max-width: 480px) {
+            .triangle-container {
+                transform: scale(.85);
+                transform-origin: top center;
+                margin-bottom: -40px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>Triangle Math Exercise</h2>
+
+    <p>Calculate the three angles using the side numbers.</p>
+
+    <!-- Scoreboard -->
+    <div class="scoreboard">
+
+        <div class="score-box">
+            <span class="progress">Question</span>
+            <strong id="questionNumber">1 / 20</strong>
+        </div>
+
+        <div class="score-box">
+            <span class="correct-score">Correct</span>
+            <strong id="correctCount" class="correct-score">0</strong>
+        </div>
+
+        <div class="score-box">
+            <span class="wrong-score">Wrong</span>
+            <strong id="wrongCount" class="wrong-score">0</strong>
+        </div>
+
+    </div>
+
+    <!-- Triangle -->
+    <div class="triangle-container">
+
+        <svg viewBox="0 0 420 350">
+            <polygon
+                points="210,15 20,320 400,320"
+                fill="#dbeafe"
+                stroke="#2563eb"
+                stroke-width="3"/>
+        </svg>
+
+        <!-- Angle inputs -->
+        <input id="A" class="angle angle-a"
+               type="number" placeholder="A">
+
+        <input id="B" class="angle angle-b"
+               type="number" placeholder="B">
+
+        <input id="C" class="angle angle-c"
+               type="number" placeholder="C">
+
+        <!-- Side values -->
+        <div id="sideA" class="side side-a"></div>
+        <div id="sideB" class="side side-b"></div>
+        <div id="sideC" class="side side-c"></div>
+
+    </div>
+
+    <!-- Buttons -->
+    <button id="checkButton" class="check"
+            onclick="checkResult()">
+        Check Result
+    </button>
+
+    <button id="newButton" class="new"
+            onclick="newQuestion()">
+        New Question
+    </button>
+
+    <div id="result"></div>
+
+    <button id="restartButton" class="restart"
+            onclick="restartGame()" hidden>
+        Play Again
+    </button>
+
+</div>
+
+<script>
+
+    // Game settings
+    const TOTAL_QUESTIONS = 20;
+
+    // Game variables
+    let angles = {};
+    let currentQuestion = 0;
+    let correctAnswers = 0;
+    let wrongAnswers = 0;
+    let questionChecked = false;
+    let gameFinished = false;
+
+
+    // Generate a new question
+
+function newQuestion() {
+
+    // Stop only if the game is finished
+    if (gameFinished) {
+        return;
+    }
+
+    currentQuestion++;
+
+    // Generate random angle values
+    angles.A = Math.floor(Math.random() * 9) + 2;
+    angles.B = Math.floor(Math.random() * 9) + 2;
+    angles.C = Math.floor(Math.random() * 9) + 2;
+
+    // Calculate side values
+    document.getElementById("sideA").textContent =
+        angles.A * angles.B;
+
+    document.getElementById("sideB").textContent =
+        angles.A * angles.C;
+
+    document.getElementById("sideC").textContent =
+        angles.B * angles.C;
+
+    // Reset inputs
+    ["A", "B", "C"].forEach(id => {
+
+        const input = document.getElementById(id);
+
+        input.value = "";
+        input.style.borderColor = "#64748b";
+        input.disabled = false;
+
+    });
+
+    questionChecked = false;
+
+    updateScoreboard();
+
+    document.getElementById("result").textContent = "";
+
+    document.getElementById("checkButton").disabled = false;
+    document.getElementById("newButton").disabled = true;
+}
+
+
+    // Check answers
+    function checkResult() {
+
+        if (questionChecked || gameFinished) {
+            return;
+        }
+
+        let correct = 0;
+
+        ["A", "B", "C"].forEach(id => {
+
+            const input = document.getElementById(id);
+            const value = Number(input.value);
+
+            if (input.value !== "" && value === angles[id]) {
+
+                correct++;
+
+                input.style.borderColor = "#16a34a";
+
+            } else {
+
+                input.style.borderColor = "#dc2626";
+
+            }
+
+        });
+
+        // One point only if all three answers are correct
+        if (correct === 3) {
+            correctAnswers++;
+        } else {
+            wrongAnswers++;
+        }
+
+        questionChecked = true;
+
+        // Lock inputs after checking
+        ["A", "B", "C"].forEach(id => {
+            document.getElementById(id).disabled = true;
+        });
+
+        // Show feedback
+        const result = document.getElementById("result");
+
+        if (correct === 3) {
+
+            result.textContent = "Excellent! All answers are correct!";
+            result.style.color = "#16a34a";
+
+        } else {
+
+            result.textContent =
+                correct + " / 3 correct. Try again!";
+
+            result.style.color = "#dc2626";
+
+        }
+
+        // Update scoreboard
+        updateScoreboard();
+
+        document.getElementById("checkButton").disabled = true;
+
+        // Check if game is finished
+        if (currentQuestion === TOTAL_QUESTIONS) {
+
+            finishGame();
+
+        } else {
+
+            document.getElementById("newButton").disabled = false;
+
+        }
+
+    }
+
+
+    // Update scoreboard
+    function updateScoreboard() {
+
+        document.getElementById("questionNumber").textContent =
+            currentQuestion + " / " + TOTAL_QUESTIONS;
+
+        document.getElementById("correctCount").textContent =
+            correctAnswers;
+
+        document.getElementById("wrongCount").textContent =
+            wrongAnswers;
+
+    }
+
+
+    // Finish game
+    function finishGame() {
+
+        gameFinished = true;
+
+        document.getElementById("newButton").disabled = true;
+
+        const result = document.getElementById("result");
+
+        const percentage =
+            Math.round((correctAnswers / TOTAL_QUESTIONS) * 100);
+
+        result.innerHTML =
+            "Game finished!<br><br>" +
+            "Correct answers: " + correctAnswers + "<br>" +
+            "Wrong answers: " + wrongAnswers + "<br>" +
+            "Your score: " + percentage + "%";
+
+        result.style.color = "#2563eb";
+
+        document.getElementById("restartButton").hidden = false;
+
+    }
+
+
+    // Restart game
+    function restartGame() {
+
+        currentQuestion = 0;
+        correctAnswers = 0;
+        wrongAnswers = 0;
+        questionChecked = false;
+        gameFinished = false;
+
+        document.getElementById("restartButton").hidden = true;
+
+        newQuestion();
+
+    }
+
+
+    // Start the game
+    document.getElementById("newButton").disabled = true;
+    newQuestion();
+
+</script>
+
+</body>
+</html>
