@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+
+    <title>100 Malaufgaben</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f9;
+            display: flex;
+            justify-content: center;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            text-align: center;
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px #0002;
+            width: 900px;
+            max-width: 100%;
+        }
+
+        .back {
+            display: block;
+            text-align: left;
+            color: #2563eb;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .back:hover {
+            text-decoration: underline;
+        }
+
+        h2 {
+            margin: 0 0 6px;
+        }
+
+        p {
+            margin: 0;
+            color: #475569;
+        }
+
+        .scoreboard {
+            display: flex;
+            gap: 10px;
+            margin: 20px 0;
+        }
+
+        .score-box {
+            padding: 12px;
+            border-radius: 8px;
+            flex: 1;
+            background: #f1f5f9;
+        }
+
+        .score-box strong {
+            display: block;
+            font-size: 24px;
+        }
+
+        .correct-score {
+            color: #16a34a;
+        }
+
+        .wrong-score {
+            color: #dc2626;
+        }
+
+        .label {
+            color: #64748b;
+            font-weight: bold;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 10px;
+            margin: 20px 0;
+        }
+
+        .task {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px;
+            border-radius: 8px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            font-size: 17px;
+            white-space: nowrap;
+        }
+
+        .task.ok {
+            background: #f0fdf4;
+            border-color: #86efac;
+        }
+
+        .task.bad {
+            background: #fef2f2;
+            border-color: #fca5a5;
+        }
+
+        .task input {
+            width: 58px;
+            padding: 7px 4px;
+            text-align: center;
+            font-size: 17px;
+            border: 2px solid #64748b;
+            border-radius: 7px;
+            background: white;
+        }
+
+        .task.ok input {
+            border-color: #16a34a;
+        }
+
+        .task.bad input {
+            border-color: #dc2626;
+        }
+
+        .task .solution {
+            font-size: 13px;
+            font-weight: bold;
+            color: #dc2626;
+            min-width: 24px;
+        }
+
+        button {
+            padding: 12px 20px;
+            margin: 8px 4px;
+            border: none;
+            border-radius: 7px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .check {
+            background: #2563eb;
+            color: white;
+        }
+
+        .restart {
+            background: #7c3aed;
+            color: white;
+        }
+
+        #result {
+            margin-top: 12px;
+            font-size: 17px;
+            font-weight: bold;
+            min-height: 25px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <a class="back" href="./index.html">&larr; Back to games</a>
+
+    <h2>100 Malaufgaben</h2>
+
+    <p>Solve all 100 multiplication exercises, then check your result.</p>
+
+    <div class="scoreboard">
+
+        <div class="score-box">
+            <span class="label">Answered</span>
+            <strong id="answeredCount">0 / 100</strong>
+        </div>
+
+        <div class="score-box">
+            <span class="label">Time</span>
+            <strong id="timer">0:00</strong>
+        </div>
+
+        <div class="score-box">
+            <span class="correct-score">Correct</span>
+            <strong id="correctCount" class="correct-score">0</strong>
+        </div>
+
+        <div class="score-box">
+            <span class="wrong-score">Wrong</span>
+            <strong id="wrongCount" class="wrong-score">0</strong>
+        </div>
+
+    </div>
+
+    <div id="grid" class="grid"></div>
+
+    <button id="checkButton" class="check" onclick="checkResult()">
+        Check Result
+    </button>
+
+    <button id="restartButton" class="restart" onclick="restartGame()">
+        New Worksheet
+    </button>
+
+    <div id="result"></div>
+
+</div>
+
+<script>
+
+    // Game settings
+    const FACTOR_MAX = 10;
+
+    // Game variables
+    let tasks = [];
+    let inputs = [];
+    let seconds = 0;
+    let timerId = null;
+    let finished = false;
+
+
+    // Shuffle an array (Fisher-Yates)
+    function shuffle(list) {
+
+        for (let i = list.length - 1; i > 0; i--) {
+
+            const j = Math.floor(Math.random() * (i + 1));
+
+            [list[i], list[j]] = [list[j], list[i]];
+
+        }
+
+        return list;
+
+    }
+
+
+    // Build a worksheet with every pair from 1 x 1 to 10 x 10
+    function buildWorksheet() {
+
+        tasks = [];
+
+        for (let a = 1; a <= FACTOR_MAX; a++) {
+            for (let b = 1; b <= FACTOR_MAX; b++) {
+                tasks.push({ a: a, b: b });
+            }
+        }
+
+        shuffle(tasks);
+
+        const grid = document.getElementById("grid");
+
+        grid.innerHTML = "";
+        inputs = [];
+
+        tasks.forEach((task, index) => {
+
+            const row = document.createElement("div");
+            row.className = "task";
+
+            const text = document.createElement("span");
+            text.textContent = task.a + " \u00D7 " + task.b + " =";
+
+            const input = document.createElement("input");
+            input.type = "number";
+            input.inputMode = "numeric";
+            input.setAttribute("aria-label", task.a + " times " + task.b);
+
+            const solution = document.createElement("span");
+            solution.className = "solution";
+
+            input.addEventListener("input", updateScoreboard);
+
+            // Enter jumps to the next exercise
+            input.addEventListener("keydown", event => {
+
+                if (event.key === "Enter") {
+
+                    event.preventDefault();
+
+                    if (index < inputs.length - 1) {
+                        inputs[index + 1].focus();
+                    } else {
+                        checkResult();
+                    }
+
+                }
+
+            });
+
+            row.append(text, input, solution);
+            grid.appendChild(row);
+
+            inputs.push(input);
+
+        });
+
+    }
+
+
+    // Update scoreboard
+    function updateScoreboard(correct, wrong) {
+
+        const answered =
+            inputs.filter(input => input.value !== "").length;
+
+        document.getElementById("answeredCount").textContent =
+            answered + " / " + tasks.length;
+
+        if (typeof correct === "number") {
+
+            document.getElementById("correctCount").textContent = correct;
+            document.getElementById("wrongCount").textContent = wrong;
+
+        }
+
+    }
+
+
+    // Timer
+    function formatTime(total) {
+
+        const minutes = Math.floor(total / 60);
+        const rest = String(total % 60).padStart(2, "0");
+
+        return minutes + ":" + rest;
+
+    }
+
+    function startTimer() {
+
+        stopTimer();
+
+        seconds = 0;
+
+        document.getElementById("timer").textContent = formatTime(0);
+
+        timerId = setInterval(() => {
+
+            seconds++;
+
+            document.getElementById("timer").textContent =
+                formatTime(seconds);
+
+        }, 1000);
+
+    }
+
+    function stopTimer() {
+
+        if (timerId !== null) {
+
+            clearInterval(timerId);
+            timerId = null;
+
+        }
+
+    }
+
+
+    // Check answers
+    function checkResult() {
+
+        if (finished) {
+            return;
+        }
+
+        stopTimer();
+
+        let correct = 0;
+        let wrong = 0;
+
+        inputs.forEach((input, index) => {
+
+            const task = tasks[index];
+            const row = input.parentElement;
+            const solution = row.querySelector(".solution");
+            const answer = task.a * task.b;
+
+            if (input.value !== "" && Number(input.value) === answer) {
+
+                correct++;
+                row.classList.add("ok");
+
+            } else {
+
+                wrong++;
+                row.classList.add("bad");
+
+                // Show the right answer for wrong or empty fields
+                solution.textContent = answer;
+
+            }
+
+            input.disabled = true;
+
+        });
+
+        finished = true;
+
+        updateScoreboard(correct, wrong);
+
+        document.getElementById("checkButton").disabled = true;
+
+        const percentage = Math.round((correct / tasks.length) * 100);
+
+        const result = document.getElementById("result");
+
+        result.innerHTML =
+            "Worksheet finished!<br>" +
+            "Correct answers: " + correct + "<br>" +
+            "Wrong answers: " + wrong + "<br>" +
+            "Your score: " + percentage + "%<br>" +
+            "Time: " + formatTime(seconds);
+
+        result.style.color = percentage === 100 ? "#16a34a" : "#2563eb";
+
+    }
+
+
+    // Start a new worksheet
+    function restartGame() {
+
+        finished = false;
+
+        document.getElementById("checkButton").disabled = false;
+        document.getElementById("result").textContent = "";
+        document.getElementById("correctCount").textContent = "0";
+        document.getElementById("wrongCount").textContent = "0";
+
+        buildWorksheet();
+        updateScoreboard();
+        startTimer();
+
+        inputs[0].focus();
+
+    }
+
+
+    // Start the game
+    buildWorksheet();
+    updateScoreboard();
+    startTimer();
+
+</script>
+<script>
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker
+                .register("./service-worker.js")
+                .then(registration => {
+                    console.log("Service Worker registered:", registration.scope);
+                })
+                .catch(error => {
+                    console.error("Service Worker registration failed:", error);
+                });
+        });
+    }
+</script>
+</body>
+</html>
