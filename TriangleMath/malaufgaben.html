@@ -88,9 +88,8 @@
         }
 
         .grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-            gap: 10px;
+            display: flex;
+            justify-content: center;
             margin: 20px 0;
         }
 
@@ -100,6 +99,7 @@
             justify-content: center;
             gap: 6px;
             padding: 8px;
+            min-width: 220px;
             border-radius: 8px;
             background: #f8fafc;
             border: 1px solid #e2e8f0;
@@ -142,6 +142,21 @@
             min-width: 24px;
         }
 
+        .progress-track {
+            height: 10px;
+            margin-top: 20px;
+            overflow: hidden;
+            border-radius: 5px;
+            background: #e2e8f0;
+        }
+
+        .progress-bar {
+            width: 0;
+            height: 100%;
+            background: #2563eb;
+            transition: width 180ms ease;
+        }
+
         button {
             padding: 12px 20px;
             margin: 8px 4px;
@@ -166,6 +181,11 @@
             color: white;
         }
 
+        .next {
+            background: #16a34a;
+            color: white;
+        }
+
         #result {
             margin-top: 12px;
             font-size: 17px;
@@ -184,12 +204,12 @@
 
     <h2>100 Malaufgaben</h2>
 
-    <p>Solve all 100 multiplication exercises, then check your result.</p>
+    <p>Answer each multiplication question, then move on to the next.</p>
 
     <div class="scoreboard">
 
         <div class="score-box">
-            <span class="label">Answered</span>
+            <span class="label">Progress</span>
             <strong id="answeredCount">0 / 100</strong>
         </div>
 
@@ -210,14 +230,25 @@
 
     </div>
 
+    <div class="progress-track" role="progressbar" aria-label="Worksheet progress"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="progressBar" class="progress-bar"></div>
+    </div>
+
+    <p id="questionNumber" class="label" aria-live="polite">Question 1 of 100</p>
+
     <div id="grid" class="grid"></div>
 
     <button id="checkButton" class="check" onclick="checkResult()">
-        Check Result
+        Check Answer
     </button>
 
-    <button id="restartButton" class="restart" onclick="restartGame()">
-        New Worksheet
+    <button id="nextButton" class="next" onclick="nextQuestion()" hidden>
+        Next Question
+    </button>
+
+    <button id="restartButton" class="restart" onclick="restartGame()" hidden>
+        Try Again
     </button>
 
     <div id="result"></div>
@@ -231,9 +262,13 @@
 
     // Game variables
     let tasks = [];
-    let inputs = [];
+    let currentIndex = 0;
+    let currentInput = null;
+    let correctAnswers = 0;
+    let wrongAnswers = 0;
     let seconds = 0;
     let timerId = null;
+    let questionChecked = false;
     let finished = false;
 
 
@@ -266,71 +301,65 @@
 
         shuffle(tasks);
 
+        currentIndex = 0;
+        correctAnswers = 0;
+        wrongAnswers = 0;
+        finished = false;
+        showQuestion();
+    }
+
+    function showQuestion() {
+
+        const task = tasks[currentIndex];
         const grid = document.getElementById("grid");
+        const row = document.createElement("div");
+        const text = document.createElement("span");
+        const solution = document.createElement("span");
 
         grid.innerHTML = "";
-        inputs = [];
+        row.className = "task";
+        text.textContent = task.a + " \u00D7 " + task.b + " =";
+        solution.className = "solution";
 
-        tasks.forEach((task, index) => {
-
-            const row = document.createElement("div");
-            row.className = "task";
-
-            const text = document.createElement("span");
-            text.textContent = task.a + " \u00D7 " + task.b + " =";
-
-            const input = document.createElement("input");
-            input.type = "number";
-            input.inputMode = "numeric";
-            input.setAttribute("aria-label", task.a + " times " + task.b);
-
-            const solution = document.createElement("span");
-            solution.className = "solution";
-
-            input.addEventListener("input", updateScoreboard);
-
-            // Enter jumps to the next exercise
-            input.addEventListener("keydown", event => {
-
-                if (event.key === "Enter") {
-
-                    event.preventDefault();
-
-                    if (index < inputs.length - 1) {
-                        inputs[index + 1].focus();
-                    } else {
-                        checkResult();
-                    }
-
-                }
-
-            });
-
-            row.append(text, input, solution);
-            grid.appendChild(row);
-
-            inputs.push(input);
-
+        currentInput = document.createElement("input");
+        currentInput.type = "number";
+        currentInput.inputMode = "numeric";
+        currentInput.setAttribute("aria-label", task.a + " times " + task.b);
+        currentInput.addEventListener("keydown", event => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                checkResult();
+            }
         });
 
+        row.append(text, currentInput, solution);
+        grid.appendChild(row);
+
+        questionChecked = false;
+        document.getElementById("questionNumber").textContent =
+            "Question " + (currentIndex + 1) + " of " + tasks.length;
+        document.getElementById("checkButton").hidden = false;
+        document.getElementById("checkButton").disabled = false;
+        document.getElementById("nextButton").hidden = true;
+        document.getElementById("result").textContent = "";
+
+        currentInput.focus();
     }
 
 
-    // Update scoreboard
-    function updateScoreboard(correct, wrong) {
+    // Update progress and score after each checked answer
+    function updateScoreboard() {
 
-        const answered =
-            inputs.filter(input => input.value !== "").length;
+        const answered = currentIndex + (questionChecked ? 1 : 0);
+        const progress = Math.round((answered / tasks.length) * 100);
+        const progressTrack = document.querySelector(".progress-track");
 
         document.getElementById("answeredCount").textContent =
             answered + " / " + tasks.length;
-
-        if (typeof correct === "number") {
-
-            document.getElementById("correctCount").textContent = correct;
-            document.getElementById("wrongCount").textContent = wrong;
-
-        }
+        document.getElementById("correctCount").textContent = correctAnswers;
+        document.getElementById("wrongCount").textContent = wrongAnswers;
+        document.getElementById("progressBar").style.width = progress + "%";
+        progressTrack.setAttribute("aria-valuenow", answered);
 
     }
 
@@ -379,59 +408,77 @@
     // Check answers
     function checkResult() {
 
-        if (finished) {
+        if (finished || questionChecked) {
             return;
         }
 
-        stopTimer();
+        if (currentInput.value === "") {
+            document.getElementById("result").textContent =
+                "Enter an answer before checking.";
+            currentInput.focus();
+            return;
+        }
 
-        let correct = 0;
-        let wrong = 0;
-
-        inputs.forEach((input, index) => {
-
-            const task = tasks[index];
-            const row = input.parentElement;
-            const solution = row.querySelector(".solution");
-            const answer = task.a * task.b;
-
-            if (input.value !== "" && Number(input.value) === answer) {
-
-                correct++;
-                row.classList.add("ok");
-
-            } else {
-
-                wrong++;
-                row.classList.add("bad");
-
-                // Show the right answer for wrong or empty fields
-                solution.textContent = answer;
-
-            }
-
-            input.disabled = true;
-
-        });
-
-        finished = true;
-
-        updateScoreboard(correct, wrong);
-
-        document.getElementById("checkButton").disabled = true;
-
-        const percentage = Math.round((correct / tasks.length) * 100);
-
+        const task = tasks[currentIndex];
+        const answer = task.a * task.b;
+        const correct = Number(currentInput.value) === answer;
+        const row = currentInput.parentElement;
         const result = document.getElementById("result");
 
-        result.innerHTML =
-            "Worksheet finished!<br>" +
-            "Correct answers: " + correct + "<br>" +
-            "Wrong answers: " + wrong + "<br>" +
-            "Your score: " + percentage + "%<br>" +
-            "Time: " + formatTime(seconds);
+        questionChecked = true;
+        currentInput.disabled = true;
 
-        result.style.color = percentage === 100 ? "#16a34a" : "#2563eb";
+        if (correct) {
+            correctAnswers++;
+            row.classList.add("ok");
+            result.textContent = "Correct!";
+            result.style.color = "#16a34a";
+        } else {
+            wrongAnswers++;
+            row.classList.add("bad");
+            row.querySelector(".solution").textContent = answer;
+            result.textContent = "Not quite. The correct answer is " + answer + ".";
+            result.style.color = "#dc2626";
+        }
+
+        updateScoreboard();
+        document.getElementById("checkButton").hidden = true;
+
+        if (currentIndex === tasks.length - 1) {
+            finishWorksheet();
+        } else {
+            document.getElementById("nextButton").hidden = false;
+            document.getElementById("nextButton").focus();
+        }
+    }
+
+
+    function nextQuestion() {
+
+        if (!questionChecked || finished) {
+            return;
+        }
+
+        currentIndex++;
+        showQuestion();
+        updateScoreboard();
+    }
+
+
+    function finishWorksheet() {
+
+        finished = true;
+        stopTimer();
+
+        const percentage = Math.round((correctAnswers / tasks.length) * 100);
+        const result = document.getElementById("result");
+
+        result.textContent +=
+            " Worksheet complete! Score: " + correctAnswers + " / " +
+            tasks.length + " (" + percentage + "%). Time: " +
+            formatTime(seconds) + ".";
+        document.getElementById("restartButton").hidden = false;
+        document.getElementById("restartButton").focus();
 
     }
 
@@ -439,18 +486,10 @@
     // Start a new worksheet
     function restartGame() {
 
-        finished = false;
-
-        document.getElementById("checkButton").disabled = false;
-        document.getElementById("result").textContent = "";
-        document.getElementById("correctCount").textContent = "0";
-        document.getElementById("wrongCount").textContent = "0";
-
+        document.getElementById("restartButton").hidden = true;
         buildWorksheet();
         updateScoreboard();
         startTimer();
-
-        inputs[0].focus();
 
     }
 
