@@ -1,11 +1,12 @@
 
-const CACHE_NAME = "triangle-math-v2";
+const CACHE_NAME = "triangle-math-v3";
 
 const FILES_TO_CACHE = [
     "./",
     "./index.html",
     "./triangle.html",
     "./malaufgaben.html",
+    "./arithmetic.html",
     "./manifest.json",
     "./icons/icon-192.png",
     "./icons/icon-512.png"

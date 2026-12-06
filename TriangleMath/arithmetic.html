@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Arithmetic Exercise</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f9;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            text-align: center;
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px #0002;
+            width: 900px;
+            max-width: 100%;
+        }
+        .back {
+            display: block;
+            text-align: left;
+            color: #2563eb;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        .back:hover { text-decoration: underline; }
+        h2 { margin: 0 0 6px; }
+        p { margin: 0; color: #475569; }
+        .scoreboard {
+            display: flex;
+            gap: 10px;
+            margin: 20px 0;
+        }
+        .score-box {
+            padding: 12px;
+            border-radius: 8px;
+            flex: 1;
+            background: #f1f5f9;
+        }
+        .score-box strong {
+            display: block;
+            font-size: 24px;
+        }
+        .correct-score { color: #16a34a; }
+        .wrong-score { color: #dc2626; }
+        .label { color: #64748b; font-weight: bold; }
+        .grid {
+            display: flex;
+            justify-content: center;
+            margin: 20px 0;
+        }
+        .task {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 12px;
+            min-width: 260px;
+            border-radius: 8px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            font-size: 22px;
+            white-space: nowrap;
+        }
+        .task.ok { background: #f0fdf4; border-color: #86efac; }
+        .task.bad { background: #fef2f2; border-color: #fca5a5; }
+        .task input {
+            width: 72px;
+            padding: 7px 4px;
+            text-align: center;
+            font-size: 20px;
+            border: 2px solid #64748b;
+            border-radius: 7px;
+            background: white;
+        }
+        .task.ok input { border-color: #16a34a; }
+        .task.bad input { border-color: #dc2626; }
+        .solution {
+            min-width: 34px;
+            font-size: 14px;
+            font-weight: bold;
+            color: #dc2626;
+        }
+        .progress-track {
+            height: 10px;
+            margin-top: 20px;
+            overflow: hidden;
+            border-radius: 5px;
+            background: #e2e8f0;
+        }
+        .progress-bar {
+            width: 0;
+            height: 100%;
+            background: #2563eb;
+            transition: width 180ms ease;
+        }
+        button {
+            padding: 12px 20px;
+            margin: 8px 4px;
+            border: none;
+            border-radius: 7px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .check { background: #2563eb; color: white; }
+        .restart { background: #7c3aed; color: white; }
+        .next { background: #16a34a; color: white; }
+        #result {
+            margin-top: 12px;
+            font-size: 17px;
+            font-weight: bold;
+            min-height: 25px;
+            line-height: 1.6;
+        }
+        @media (max-width: 480px) {
+            body { padding: 8px; }
+            .container { padding: 18px 12px; }
+            .scoreboard { gap: 5px; }
+            .score-box { padding: 8px 4px; }
+            .score-box strong { font-size: 18px; }
+            .task { min-width: 220px; font-size: 18px; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <a class="back" href="./index.html">&larr; Back to games</a>
+    <h2 id="gameTitle">Arithmetic</h2>
+    <p id="instructions">Answer each question, then move on.</p>
+
+    <div class="scoreboard">
+        <div class="score-box">
+            <span class="label">Progress</span>
+            <strong id="answeredCount">0 / 100</strong>
+        </div>
+        <div class="score-box">
+            <span class="label">Time</span>
+            <strong id="timer">0:00</strong>
+        </div>
+        <div class="score-box">
+            <span class="correct-score">Correct</span>
+            <strong id="correctCount" class="correct-score">0</strong>
+        </div>
+        <div class="score-box">
+            <span class="wrong-score">Wrong</span>
+            <strong id="wrongCount" class="wrong-score">0</strong>
+        </div>
+    </div>
+
+    <div class="progress-track" role="progressbar" aria-label="Worksheet progress"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="progressBar" class="progress-bar"></div>
+    </div>
+    <p id="questionNumber" class="label" aria-live="polite">Question 1 of 100</p>
+    <div id="grid" class="grid"></div>
+
+    <button id="checkButton" class="check" onclick="checkResult()">Check Answer</button>
+    <button id="nextButton" class="next" onclick="nextQuestion()" hidden>Next Question</button>
+    <button id="restartButton" class="restart" onclick="restartGame()" hidden>Try Again</button>
+    <div id="result"></div>
+</div>
+
+<script>
+    const QUESTION_COUNT = 100;
+    const mode = new URLSearchParams(window.location.search).get("mode");
+    const settings = {
+        addition: { title: "Addition", symbol: "+", instruction: "Solve the addition exercises." },
+        subtraction: { title: "Subtraction", symbol: "\u2212", instruction: "Solve the subtraction exercises." },
+        division: { title: "Division", symbol: "\u00F7", instruction: "Solve the division exercises." }
+    };
+    const game = settings[mode] || settings.addition;
+    let tasks = [];
+    let currentIndex = 0;
+    let currentInput = null;
+    let correctAnswers = 0;
+    let wrongAnswers = 0;
+    let seconds = 0;
+    let timerId = null;
+    let questionChecked = false;
+    let finished = false;
+
+    document.title = game.title + " Exercise";
+    document.getElementById("gameTitle").textContent = game.title;
+    document.getElementById("instructions").textContent = game.instruction;
+
+    function randomInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function shuffle(list) {
+        for (let i = list.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [list[i], list[j]] = [list[j], list[i]];
+        }
+        return list;
+    }
+
+    function makeTask() {
+        if (mode === "subtraction") {
+            const a = randomInt(1, 50);
+            const b = randomInt(1, 50);
+            const larger = Math.max(a, b);
+            const smaller = Math.min(a, b);
+            return { a: larger, b: smaller, answer: larger - smaller };
+        }
+        if (mode === "division") {
+            const divisor = randomInt(1, 12);
+            const answer = randomInt(1, 12);
+            return { a: divisor * answer, b: divisor, answer: answer };
+        }
+        const a = randomInt(1, 50);
+        const b = randomInt(1, 50);
+        return { a: a, b: b, answer: a + b };
+    }
+
+    function buildWorksheet() {
+        tasks = [];
+        for (let i = 0; i < QUESTION_COUNT; i++) {
+            tasks.push(makeTask());
+        }
+        shuffle(tasks);
+        currentIndex = 0;
+        correctAnswers = 0;
+        wrongAnswers = 0;
+        finished = false;
+        showQuestion();
+    }
+
+    function showQuestion() {
+        const task = tasks[currentIndex];
+        const grid = document.getElementById("grid");
+        const row = document.createElement("div");
+        const text = document.createElement("span");
+        const solution = document.createElement("span");
+
+        grid.innerHTML = "";
+        row.className = "task";
+        text.textContent = task.a + " " + game.symbol + " " + task.b + " =";
+        solution.className = "solution";
+
+        currentInput = document.createElement("input");
+        currentInput.type = "number";
+        currentInput.inputMode = "numeric";
+        currentInput.setAttribute("aria-label",
+            task.a + " " + game.title.toLowerCase() + " " + task.b);
+        currentInput.addEventListener("keydown", event => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                checkResult();
+            }
+        });
+
+        row.append(text, currentInput, solution);
+        grid.appendChild(row);
+        questionChecked = false;
+        document.getElementById("questionNumber").textContent =
+            "Question " + (currentIndex + 1) + " of " + tasks.length;
+        document.getElementById("checkButton").hidden = false;
+        document.getElementById("checkButton").disabled = false;
+        document.getElementById("nextButton").hidden = true;
+        document.getElementById("restartButton").hidden = true;
+        document.getElementById("result").textContent = "";
+        currentInput.focus();
+    }
+
+    function updateScoreboard() {
+        const answered = currentIndex + (questionChecked ? 1 : 0);
+        const progress = Math.round((answered / tasks.length) * 100);
+        document.getElementById("answeredCount").textContent =
+            answered + " / " + tasks.length;
+        document.getElementById("correctCount").textContent = correctAnswers;
+        document.getElementById("wrongCount").textContent = wrongAnswers;
+        document.getElementById("progressBar").style.width = progress + "%";
+        document.querySelector(".progress-track").setAttribute("aria-valuenow", answered);
+    }
+
+    function formatTime(total) {
+        const minutes = Math.floor(total / 60);
+        const rest = String(total % 60).padStart(2, "0");
+        return minutes + ":" + rest;
+    }
+
+    function startTimer() {
+        stopTimer();
+        seconds = 0;
+        document.getElementById("timer").textContent = "0:00";
+        timerId = setInterval(() => {
+            seconds++;
+            document.getElementById("timer").textContent = formatTime(seconds);
+        }, 1000);
+    }
+
+    function stopTimer() {
+        if (timerId !== null) {
+            clearInterval(timerId);
+            timerId = null;
+        }
+    }
+
+    function checkResult() {
+        if (finished || questionChecked) return;
+        if (currentInput.value === "") {
+            document.getElementById("result").textContent =
+                "Enter an answer before checking.";
+            currentInput.focus();
+            return;
+        }
+
+        const task = tasks[currentIndex];
+        const correct = Number(currentInput.value) === task.answer;
+        const row = currentInput.parentElement;
+        const result = document.getElementById("result");
+
+        questionChecked = true;
+        currentInput.disabled = true;
+        if (correct) {
+            correctAnswers++;
+            row.classList.add("ok");
+            result.textContent = "Correct!";
+            result.style.color = "#16a34a";
+        } else {
+            wrongAnswers++;
+            row.classList.add("bad");
+            row.querySelector(".solution").textContent = task.answer;
+            result.textContent = "Not quite. The correct answer is " + task.answer + ".";
+            result.style.color = "#dc2626";
+        }
+
+        updateScoreboard();
+        document.getElementById("checkButton").hidden = true;
+        if (currentIndex === tasks.length - 1) {
+            finishWorksheet();
+        } else {
+            document.getElementById("nextButton").hidden = false;
+            document.getElementById("nextButton").focus();
+        }
+    }
+
+    function nextQuestion() {
+        if (!questionChecked || finished) return;
+        currentIndex++;
+        showQuestion();
+        updateScoreboard();
+    }
+
+    function finishWorksheet() {
+        finished = true;
+        stopTimer();
+        const percentage = Math.round((correctAnswers / tasks.length) * 100);
+        const result = document.getElementById("result");
+        result.textContent =
+            "Worksheet complete! Score: " + correctAnswers + " / " +
+            tasks.length + " (" + percentage + "%). Time: " + formatTime(seconds) + ".";
+        document.getElementById("restartButton").hidden = false;
+        document.getElementById("restartButton").focus();
+    }
+
+    function restartGame() {
+        buildWorksheet();
+        updateScoreboard();
+        startTimer();
+    }
+
+    buildWorksheet();
+    updateScoreboard();
+    startTimer();
+</script>
+<script>
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("./service-worker.js");
+        });
+    }
+</script>
+</body>
+</html>
