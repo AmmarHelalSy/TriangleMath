@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>martyrApp</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f9;
+            margin: 0;
+            padding: 20px;
+            color: #1e293b;
+        }
+        .container {
+            margin: 0 auto;
+            padding: 30px;
+            border-radius: 15px;
+            background: white;
+            box-shadow: 0 4px 15px #0002;
+            width: 1100px;
+            max-width: 100%;
+        }
+        .back {
+            display: block;
+            margin-bottom: 10px;
+            color: #2563eb;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .back:hover { text-decoration: underline; }
+        h1 { margin: 0 0 6px; }
+        .intro { margin: 0; color: #64748b; }
+        .filters {
+            display: grid;
+            grid-template-columns: minmax(220px, 2fr) minmax(200px, 1fr) auto;
+            gap: 12px;
+            align-items: end;
+            margin: 24px 0 12px;
+        }
+        label {
+            display: block;
+            margin-bottom: 6px;
+            color: #475569;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        input, select {
+            width: 100%;
+            min-height: 42px;
+            padding: 9px 11px;
+            border: 1px solid #cbd5e1;
+            border-radius: 7px;
+            background: white;
+            color: #1e293b;
+            font: inherit;
+        }
+        input:focus, select:focus, button:focus-visible, a:focus-visible {
+            outline: 3px solid #93c5fd;
+            outline-offset: 2px;
+        }
+        button {
+            min-height: 42px;
+            padding: 10px 16px;
+            border: 0;
+            border-radius: 7px;
+            background: #2563eb;
+            color: white;
+            cursor: pointer;
+            font: inherit;
+            font-weight: bold;
+        }
+        button:hover { background: #1d4ed8; }
+        .summary {
+            min-height: 24px;
+            margin: 12px 0;
+            color: #475569;
+            font-size: 14px;
+        }
+        .message {
+            padding: 14px;
+            border-radius: 8px;
+            background: #eff6ff;
+            color: #1e40af;
+            line-height: 1.5;
+        }
+        .message.error {
+            background: #fef2f2;
+            color: #991b1b;
+        }
+        .message a { color: inherit; }
+        .table-wrap {
+            overflow-x: auto;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: top;
+        }
+        th {
+            background: #f8fafc;
+            color: #334155;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+        tbody tr:last-child td { border-bottom: 0; }
+        td[dir="rtl"], th[dir="rtl"] {
+            text-align: right;
+            unicode-bidi: plaintext;
+        }
+        @media (max-width: 650px) {
+            body { padding: 8px; }
+            .container { padding: 18px 12px; }
+            .filters { grid-template-columns: 1fr; }
+            button { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+<main class="container">
+    <a class="back" href="./index.html">&larr; Back to apps</a>
+    <h1>martyrApp</h1>
+    <p class="intro">Search the directory. Results are ordered by name, last name, father name, then grandfather name.</p>
+
+    <div class="filters">
+        <div>
+            <label for="search">Search names, place, or date</label>
+            <input id="search" type="search" autocomplete="off"
+                   placeholder="Type to search the directory" disabled>
+        </div>
+        <div>
+            <label for="placeFilter">Filter by place</label>
+            <select id="placeFilter" disabled>
+                <option value="">All places</option>
+            </select>
+        </div>
+        <button id="reloadButton" type="button">Reload data</button>
+    </div>
+
+    <p id="summary" class="summary" role="status" aria-live="polite">Loading directory…</p>
+    <div id="message" class="message" role="status" aria-live="polite">Loading data from the directory API…</div>
+    <div id="tableWrap" class="table-wrap" hidden>
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col" dir="rtl">الاسم</th>
+                    <th scope="col" dir="rtl">الكنية</th>
+                    <th scope="col" dir="rtl">اسم الأب</th>
+                    <th scope="col" dir="rtl">اسم الجد</th>
+                    <th scope="col" dir="rtl">اين استشهد</th>
+                    <th scope="col" dir="rtl">تاريخ استشهاده</th>
+                </tr>
+            </thead>
+            <tbody id="records"></tbody>
+        </table>
+    </div>
+</main>
+
+<script>
+    const DATA_URL = "https://kf.kobotoolbox.org/api/v2/assets/azBfuZjsc6h8ohA9VgnxsE/export-settings/esyb5CdRevsC3cmhhxAwC6q/data.csv";
+    const FIELDS = {
+        name: "الاسم",
+        lastName: "الكنية",
+        fatherName: "اسم الأب",
+        grandfatherName: "اسم الجد",
+        place: "اين استشهد",
+        date: "تاريخ استشهاده"
+    };
+    const collator = new Intl.Collator("ar", { sensitivity: "base", numeric: true });
+    const searchInput = document.getElementById("search");
+    const placeFilter = document.getElementById("placeFilter");
+    const reloadButton = document.getElementById("reloadButton");
+    const summary = document.getElementById("summary");
+    const message = document.getElementById("message");
+    const tableWrap = document.getElementById("tableWrap");
+    const recordsElement = document.getElementById("records");
+    let records = [];
+
+    function parseCsv(text) {
+        const source = text.replace(/^\uFEFF/, "");
+        const firstLine = source.split(/\r?\n/, 1)[0] || "";
+        const delimiter = firstLine.split(";").length > firstLine.split(",").length ? ";" : ",";
+        const rows = [];
+        let row = [];
+        let field = "";
+        let quoted = false;
+
+        for (let index = 0; index < source.length; index++) {
+            const character = source[index];
+            if (quoted) {
+                if (character === '"' && source[index + 1] === '"') {
+                    field += '"';
+                    index++;
+                } else if (character === '"') {
+                    quoted = false;
+                } else {
+                    field += character;
+                }
+            } else if (character === '"' && field.length === 0) {
+                quoted = true;
+            } else if (character === delimiter) {
+                row.push(field);
+                field = "";
+            } else if (character === "\n" || character === "\r") {
+                if (character === "\r" && source[index + 1] === "\n") index++;
+                row.push(field);
+                if (row.some(value => value.trim() !== "")) rows.push(row);
+                row = [];
+                field = "";
+            } else {
+                field += character;
+            }
+        }
+        if (field.length > 0 || row.length > 0) {
+            row.push(field);
+            if (row.some(value => value.trim() !== "")) rows.push(row);
+        }
+        if (rows.length === 0) throw new Error("The CSV file is empty.");
+
+        const headers = rows[0].map(header => header.trim());
+        const requiredFields = Object.values(FIELDS);
+        const missingFields = requiredFields.filter(header => !headers.includes(header));
+        if (missingFields.length > 0) {
+            throw new Error("The CSV is missing expected columns: " + missingFields.join(", "));
+        }
+
+        return rows.slice(1).map(values => {
+            const record = {};
+            Object.keys(FIELDS).forEach(key => {
+                record[key] = (values[headers.indexOf(FIELDS[key])] || "").trim();
+            });
+            record.searchable = values.join(" ");
+            return record;
+        });
+    }
+
+    function normalize(value) {
+        return value.toLocaleLowerCase("ar")
+            .normalize("NFKC")
+            .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+            .trim();
+    }
+
+    function compareRecords(left, right) {
+        for (const key of ["name", "lastName", "fatherName", "grandfatherName"]) {
+            const comparison = collator.compare(left[key], right[key]);
+            if (comparison !== 0) return comparison;
+        }
+        return 0;
+    }
+
+    function render() {
+        const query = normalize(searchInput.value);
+        const selectedPlace = placeFilter.value;
+        const filteredRecords = records
+            .filter(record => !query || normalize(record.searchable).includes(query))
+            .filter(record => !selectedPlace || record.place === selectedPlace)
+            .sort(compareRecords);
+
+        recordsElement.replaceChildren();
+        const fragment = document.createDocumentFragment();
+        filteredRecords.forEach(record => {
+            const row = document.createElement("tr");
+            ["name", "lastName", "fatherName", "grandfatherName", "place", "date"]
+                .forEach(key => {
+                    const cell = document.createElement("td");
+                    cell.textContent = record[key];
+                    cell.dir = "auto";
+                    row.appendChild(cell);
+                });
+            fragment.appendChild(row);
+        });
+        recordsElement.appendChild(fragment);
+        tableWrap.hidden = false;
+        message.hidden = filteredRecords.length > 0;
+        summary.textContent = "Showing " + filteredRecords.length + " of " + records.length + " records.";
+        if (filteredRecords.length === 0) {
+            message.textContent = "No records match these filters.";
+        }
+    }
+
+    function showLoadError(error) {
+        console.error("Could not load the martyr directory:", error);
+        tableWrap.hidden = true;
+        summary.textContent = "Directory data could not be loaded.";
+        message.className = "message error";
+        message.replaceChildren(
+            document.createTextNode(
+                "Could not load the directory. The Kobo server may be blocking browser access (CORS). "
+            ),
+            document.createElement("br"),
+            document.createTextNode(
+                "Ask the data/API administrator to allow this website's origin, then try again. "
+            )
+        );
+        const link = document.createElement("a");
+        link.href = DATA_URL;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Open the CSV directly";
+        message.appendChild(link);
+        if (error && !/fetch|cors|network/i.test(error.message || "")) {
+            const details = document.createElement("p");
+            details.textContent = error.message;
+            message.appendChild(details);
+        }
+    }
+
+    async function loadData() {
+        reloadButton.disabled = true;
+        searchInput.disabled = true;
+        placeFilter.disabled = true;
+        tableWrap.hidden = true;
+        message.hidden = false;
+        message.className = "message";
+        message.textContent = "Loading data from the directory API…";
+        summary.textContent = "Loading directory…";
+        try {
+            const response = await fetch(DATA_URL, { cache: "no-store" });
+            if (!response.ok) {
+                throw new Error("The data server returned HTTP " + response.status + ".");
+            }
+            records = parseCsv(await response.text());
+            records.sort(compareRecords);
+
+            const places = Array.from(new Set(records.map(record => record.place).filter(Boolean)))
+                .sort((left, right) => collator.compare(left, right));
+            placeFilter.replaceChildren(new Option("All places", ""));
+            places.forEach(place => placeFilter.add(new Option(place, place)));
+            searchInput.disabled = false;
+            placeFilter.disabled = false;
+            render();
+        } catch (error) {
+            showLoadError(error);
+        } finally {
+            reloadButton.disabled = false;
+        }
+    }
+
+    searchInput.addEventListener("input", render);
+    placeFilter.addEventListener("change", render);
+    reloadButton.addEventListener("click", loadData);
+    loadData();
+</script>
+<script>
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("./service-worker.js")
+                .catch(error => console.error("Service Worker registration failed:", error));
+        });
+    }
+</script>
+</body>
+</html>
