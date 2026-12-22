@@ -20,6 +20,7 @@ class FakeElement {
     this.textContent = "";
     this.hidden = false;
     this.disabled = false;
+    this.checked = false;
   }
 
   addEventListener(eventName, listener) {
@@ -43,6 +44,8 @@ class FakeElement {
     this.children = [];
     children.forEach(child => this.appendChild(child));
   }
+
+  showModal() {}
 }
 
 function createPage(data) {
@@ -64,7 +67,13 @@ function createPage(data) {
     "paginationStatus",
     "previous",
     "next",
-    "reload"
+    "reload",
+    "correctionDialog",
+    "correctionStatus",
+    "correctionDiff",
+    "correctionConfirmationLabel",
+    "correctionConfirmation",
+    "applyCorrection"
   ];
   ids.forEach(id => elements.set(id, new FakeElement()));
   elements.get("pageSize").value = "25";
@@ -111,7 +120,8 @@ test("north-west directory filters by name fields and sector, and sorts Arabic n
       ["فاطمة", "العزو", "عبد السلام", "زيد", "الخالدية", "ملاحظة"],
       ["أحمد", "العزو", "عبد السلام", "زيد", "القطاع الغربي", "ملاحظة"]
     ],
-    correctedRows: 0
+    correctedRows: 0,
+    correctedRecordIds: []
   });
   await new Promise(resolve => setImmediate(resolve));
 

@@ -28,6 +28,35 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
+async function signInAsStaff() {
+  globalThis.fetch = async input => {
+    if (String(input) === "https://oauth2.googleapis.com/token") {
+      return Response.json({ access_token: "mock-google-access-token" });
+    }
+    if (String(input) === "https://openidconnect.googleapis.com/v1/userinfo") {
+      return Response.json({ email: staffEmail, email_verified: true });
+    }
+    throw new Error("Unexpected sign-in request.");
+  };
+  const loginResponse = await worker.fetch(
+    new Request(`${workerOrigin}/auth/login`),
+    env
+  );
+  const authorizationUrl = new URL(loginResponse.headers.get("location"));
+  const callbackUrl = new URL(`${workerOrigin}/auth/callback`);
+  callbackUrl.searchParams.set("code", "mock-oauth-code");
+  callbackUrl.searchParams.set("state", authorizationUrl.searchParams.get("state"));
+  const callbackResponse = await worker.fetch(
+    new Request(callbackUrl, {
+      headers: { Cookie: loginResponse.headers.get("set-cookie").split(";")[0] }
+    }),
+    env
+  );
+  return callbackResponse.headers.getSetCookie()
+    .find(value => value.startsWith("triangle_math_staff_session="))
+    .split(";")[0];
+}
+
 test("private records endpoint denies unauthenticated requests without contacting Kobo", async () => {
   let fetchCalls = 0;
   globalThis.fetch = async () => {
@@ -44,6 +73,241 @@ test("private records endpoint denies unauthenticated requests without contactin
   assert.equal(response.headers.get("cache-control"), "no-store, private");
   assert.equal(response.headers.get("access-control-allow-origin"), null);
   assert.equal(fetchCalls, 0);
+});
+
+test("Kobo correction endpoints require an authenticated same-origin staff session", async () => {
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls++;
+    throw new Error("Kobo must not be contacted.");
+  };
+
+  for (const pathname of [
+    "/staff/api/north-west/corrections/preview",
+    "/staff/api/north-west/corrections/apply"
+  ]) {
+    const response = await worker.fetch(
+      new Request(`${workerOrigin}${pathname}`, {
+        method: "POST",
+        headers: {
+          Origin: workerOrigin,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ submissionId: 123, confirmation: true })
+      }),
+      env
+    );
+    assert.equal(response.status, 401);
+  }
+  assert.equal(fetchCalls, 0);
+});
+
+test("Kobo correction requires a preview, explicit confirmation, and unchanged source values", async () => {
+  const sessionCookie = await signInAsStaff();
+  const survey = [
+    { type: "date", name: "birth_date", label: "تاريخ الميلاد" },
+    { type: "date", name: "alternate_birth_date", label: "تاريخ الميلاد البديل اذا لم ينجح السابق" },
+    { type: "text", name: "phone", label: "رقم الهاتف" },
+    { type: "select_one residence", name: "residence", label: "وضع الإقامة" },
+    { type: "text", name: "house_number", label: "رقم المنزل" },
+    { type: "text", name: "road", label: "الطريق" },
+    { type: "select_one sector", name: "sector", label: "القطاع" },
+    { type: "text", name: "notes", label: "ملاحظات" }
+  ];
+  const record = {
+    _id: 123,
+    birth_date: "1989-09-01",
+    alternate_birth_date: "0957881240",
+    phone: "_",
+    residence: "00186",
+    house_number: "D02",
+    road: "_____3",
+    sector: "الخالدية",
+    notes: ""
+  };
+  let updateCalls = 0;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    assert.equal(init.headers.Authorization, "Token test-kobo-token");
+    if (url.endsWith("/content/?format=json")) {
+      return Response.json({ data: { survey } });
+    }
+    if (url.endsWith("/data/123/?format=json")) {
+      return Response.json({ ...record });
+    }
+    if (url.endsWith("/data/bulk/")) {
+      updateCalls++;
+      assert.equal(init.method, "PATCH");
+      const body = JSON.parse(init.body);
+      assert.deepEqual(body.payload.submission_ids, [123]);
+      assert.deepEqual(body.payload.data, {
+        alternate_birth_date: "",
+        phone: "0957881240",
+        residence: "_",
+        house_number: "00186",
+        road: "D02",
+        sector: "_____3",
+        notes: "الخالدية"
+      });
+      Object.assign(record, body.payload.data);
+      return Response.json({ updated: 1 });
+    }
+    throw new Error("Unexpected Kobo request: " + url);
+  };
+
+  const previewResponse = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/north-west/corrections/preview`, {
+      method: "POST",
+      headers: {
+        Cookie: sessionCookie,
+        Origin: workerOrigin,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ submissionId: 123 })
+    }),
+    env
+  );
+  assert.equal(previewResponse.status, 200);
+  const preview = await previewResponse.json();
+  assert.equal(preview.changes[0].before, "0957881240");
+  assert.equal(preview.changes[0].after, "");
+  assert.equal(updateCalls, 0);
+  assert.equal(record.alternate_birth_date, "0957881240");
+
+  const missingConfirmation = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/north-west/corrections/apply`, {
+      method: "POST",
+      headers: {
+        Cookie: sessionCookie,
+        Origin: workerOrigin,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        submissionId: 123,
+        reviewToken: preview.reviewToken,
+        confirmation: false
+      })
+    }),
+    env
+  );
+  assert.equal(missingConfirmation.status, 400);
+  assert.equal(updateCalls, 0);
+
+  record.notes = "changed after preview";
+  const stalePreview = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/north-west/corrections/apply`, {
+      method: "POST",
+      headers: {
+        Cookie: sessionCookie,
+        Origin: workerOrigin,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        submissionId: 123,
+        reviewToken: preview.reviewToken,
+        confirmation: true
+      })
+    }),
+    env
+  );
+  assert.equal(stalePreview.status, 409);
+  assert.equal(updateCalls, 0);
+  record.notes = "";
+
+  const applyResponse = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/north-west/corrections/apply`, {
+      method: "POST",
+      headers: {
+        Cookie: sessionCookie,
+        Origin: workerOrigin,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        submissionId: 123,
+        reviewToken: preview.reviewToken,
+        confirmation: true
+      })
+    }),
+    env
+  );
+  assert.equal(applyResponse.status, 200);
+  assert.equal((await applyResponse.json()).success, true);
+  assert.equal(updateCalls, 1);
+  assert.equal(record.alternate_birth_date, "");
+  assert.equal(record.phone, "0957881240");
+  assert.equal(record.notes, "الخالدية");
+});
+
+test("Kobo correction preview refuses to shift a non-empty final field", async () => {
+  const sessionCookie = await signInAsStaff();
+  const survey = [
+    { type: "date", name: "birth_date", label: "تاريخ الميلاد" },
+    { type: "date", name: "alternate_birth_date", label: "تاريخ الميلاد البديل اذا لم ينجح السابق" },
+    { type: "text", name: "phone", label: "رقم الهاتف" },
+    { type: "select_one residence", name: "residence", label: "وضع الإقامة" },
+    { type: "text", name: "house_number", label: "رقم المنزل" },
+    { type: "text", name: "final_field", label: "ملاحظات" }
+  ];
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.endsWith("/content/?format=json")) {
+      return Response.json({ data: { survey } });
+    }
+    if (url.endsWith("/data/456/?format=json")) {
+      return Response.json({
+        _id: 456,
+        birth_date: "1989-09-01",
+        alternate_birth_date: "0957881240",
+        phone: "_",
+        residence: "00186",
+        house_number: "D02",
+        final_field: "must not be lost"
+      });
+    }
+    throw new Error("A correction must not be written for this record.");
+  };
+
+  const response = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/north-west/corrections/preview`, {
+      method: "POST",
+      headers: {
+        Cookie: sessionCookie,
+        Origin: workerOrigin,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ submissionId: 456 })
+    }),
+    env
+  );
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /آخر حقل/);
+});
+
+test("staff records expose IDs for rows that need a display-only alignment review", async () => {
+  const sessionCookie = await signInAsStaff();
+  globalThis.fetch = async (input, init = {}) => {
+    assert.equal(String(input), "https://kf.kobotoolbox.org/api/v2/assets/aT7dXANQGqFnZkhPZuxvW7/export-settings/esSPeXoh4iY8RfiTfKk8T7Q/data.csv");
+    assert.equal(init.headers.Authorization, "Token test-kobo-token");
+    return new Response([
+      "تاريخ الميلاد,تاريخ الميلاد البديل اذا لم ينجح السابق,رقم الهاتف,وضع الإقامة,رقم المنزل,_id",
+      "1989-09-01,0957881240,_,00186,860909594",
+      "1985-07-04,,0966851063,مقيم,00085,861947875"
+    ].join("\n"), {
+      headers: { "Content-Type": "text/csv; charset=utf-8" }
+    });
+  };
+  const response = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/north-west/records`, {
+      headers: { Cookie: sessionCookie }
+    }),
+    env
+  );
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.correctedRows, 1);
+  assert.deepEqual(data.correctedRecordIds, ["860909594"]);
+  const idIndex = data.headers.indexOf("_id");
+  assert.equal(data.records[0][idIndex], "860909594");
 });
 
 test("private records endpoint remains unavailable until sign-in is configured", async () => {

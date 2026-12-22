@@ -11,11 +11,15 @@ const EXPORTS = {
 
 const STAFF_PAGE_PATH = "/staff/north-west";
 const STAFF_RECORDS_PATH = "/staff/api/north-west/records";
+const STAFF_CORRECTION_PREVIEW_PATH = "/staff/api/north-west/corrections/preview";
+const STAFF_CORRECTION_APPLY_PATH = "/staff/api/north-west/corrections/apply";
 const GOOGLE_CALLBACK_PATH = "/auth/callback";
 const STAFF_SESSION_COOKIE = "triangle_math_staff_session";
 const OAUTH_STATE_COOKIE = "triangle_math_oauth_state";
 const STAFF_SESSION_TTL = 8 * 60 * 60;
 const OAUTH_STATE_TTL = 10 * 60;
+const CORRECTION_REVIEW_TTL = 10 * 60;
+const NORTH_WEST_ASSET_UID = "aT7dXANQGqFnZkhPZuxvW7";
 const encoder = new TextEncoder();
 
 const BREAKDOWNS = [
@@ -246,16 +250,18 @@ function normalizeLegacyBirthDateRows(rows) {
   const phoneIndex = findColumn(headers, ["رقم الهاتف"]);
   const residenceIndex = findColumn(headers, ["وضع الإقامة", "وضع الاقامة"]);
   const houseNumberIndex = findColumn(headers, ["رقم المنزل"]);
+  const submissionIdIndex = findColumn(headers, ["_id"]);
 
   if (birthDateIndex < 0 ||
       alternateBirthDateIndex !== birthDateIndex + 1 ||
       phoneIndex !== alternateBirthDateIndex + 1 ||
       residenceIndex !== phoneIndex + 1 ||
       houseNumberIndex !== residenceIndex + 1) {
-    return { rows, correctedRows: 0 };
+    return { rows, correctedRows: 0, correctedRecordIds: [] };
   }
 
   let correctedRows = 0;
+  const correctedRecordIds = [];
   const normalizedRows = [rows[0]];
   for (const row of rows.slice(1)) {
     const phoneValue = (row[phoneIndex] || "").trim();
@@ -273,8 +279,14 @@ function normalizeLegacyBirthDateRows(rows) {
     normalizedRow.splice(alternateBirthDateIndex, 0, "");
     normalizedRows.push(normalizedRow);
     correctedRows++;
+    const submissionId = submissionIdIndex >= 0
+      ? normalizedRow[submissionIdIndex]
+      : "";
+    if (/^\d+$/.test(submissionId || "")) {
+      correctedRecordIds.push(submissionId);
+    }
   }
-  return { rows: normalizedRows, correctedRows };
+  return { rows: normalizedRows, correctedRows, correctedRecordIds };
 }
 
 function findOptionLabel(value, choices) {
@@ -727,10 +739,12 @@ async function serveStaffRecords(request, env) {
 
   let rows;
   let correctedRows;
+  let correctedRecordIds;
   try {
     const normalized = normalizeLegacyBirthDateRows(parseCsv(await upstream.text()));
     rows = normalized.rows;
     correctedRows = normalized.correctedRows;
+    correctedRecordIds = normalized.correctedRecordIds;
   } catch (error) {
     console.error("Could not parse the KoboToolbox staff export.", error);
     return privateJson({ error: "Could not parse the KoboToolbox export." }, 502);
@@ -744,7 +758,342 @@ async function serveStaffRecords(request, env) {
     Array.from({ length: columnCount }, (_, index) => row[index] || "")
   );
 
-  return privateJson({ headers: headersInExport, records, correctedRows }, 200);
+  return privateJson({
+    headers: headersInExport,
+    records,
+    correctedRows,
+    correctedRecordIds
+  }, 200);
+}
+
+function labelValues(label) {
+  if (typeof label === "string") return [label];
+  if (Array.isArray(label)) return label.flatMap(labelValues);
+  if (label && typeof label === "object") {
+    return Object.values(label).flatMap(labelValues);
+  }
+  return [];
+}
+
+function flattenSurveyFields(survey) {
+  const fields = [];
+  const groups = [];
+  const excludedTypes = new Set([
+    "note", "calculate", "acknowledge", "start", "end", "today", "deviceid",
+    "username", "phonenumber", "audit"
+  ]);
+  for (const question of survey) {
+    const type = String(question.type || "").split(" ")[0].toLowerCase();
+    if (type === "begin_group" || type === "begin_repeat") {
+      groups.push({ name: String(question.name || ""), isRepeat: type === "begin_repeat" });
+      continue;
+    }
+    if (type === "end_group" || type === "end_repeat") {
+      groups.pop();
+      continue;
+    }
+    if (!question.name || excludedTypes.has(type)) continue;
+    fields.push({
+      key: [...groups.map(group => group.name), String(question.name)].filter(Boolean).join("/"),
+      type,
+      labels: labelValues(question.label),
+      inRepeat: groups.some(group => group.isRepeat)
+    });
+  }
+  return fields;
+}
+
+function findSurveyFieldIndex(fields, aliases) {
+  const normalizedAliases = aliases.map(normalizeValue);
+  return fields.findIndex(field => field.labels.some(label => {
+    const normalizedLabel = normalizeValue(label);
+    return normalizedAliases.some(alias =>
+      normalizedLabel === alias ||
+      normalizedLabel.endsWith("/" + alias) ||
+      normalizedLabel.endsWith("." + alias)
+    );
+  }));
+}
+
+async function correctionPlan(record, survey) {
+  const fields = flattenSurveyFields(survey);
+  const birthDateIndex = findSurveyFieldIndex(fields, ["تاريخ الميلاد"]);
+  const alternateDateIndex = findSurveyFieldIndex(fields, [
+    "تاريخ الميلاد البديل اذا لم ينجح السابق",
+    "تاريخ الميلاد البديل إذا لم ينجح السابق"
+  ]);
+  const phoneIndex = findSurveyFieldIndex(fields, ["رقم الهاتف"]);
+  const residenceIndex = findSurveyFieldIndex(fields, ["وضع الإقامة", "وضع الاقامة"]);
+  const houseNumberIndex = findSurveyFieldIndex(fields, ["رقم المنزل"]);
+
+  if (birthDateIndex < 0 ||
+      alternateDateIndex !== birthDateIndex + 1 ||
+      phoneIndex !== alternateDateIndex + 1 ||
+      residenceIndex !== phoneIndex + 1 ||
+      houseNumberIndex !== residenceIndex + 1) {
+    return { error: "تعذر التحقق من ترتيب الحقول في نموذج Kobo؛ لم يتم إجراء أي تغيير." };
+  }
+
+  const birthDateField = fields[birthDateIndex];
+  const alternateDateField = fields[alternateDateIndex];
+  const phoneField = fields[phoneIndex];
+  const residenceField = fields[residenceIndex];
+  const houseNumberField = fields[houseNumberIndex];
+  if (!validIsoDate(String(record[birthDateField.key] || "")) ||
+      !looksLikePhoneNumber(String(record[alternateDateField.key] || "")) ||
+      !looksLikeResidenceValue(String(record[phoneField.key] || "")) ||
+      !looksLikeHouseNumber(String(record[residenceField.key] || ""))) {
+    return { error: "لم يظهر في سجل Kobo نمط الإزاحة المطلوب؛ لم يتم إجراء أي تغيير." };
+  }
+
+  const affectedFields = fields.slice(alternateDateIndex);
+  const unsupportedTypes = new Set([
+    "geopoint", "image", "audio", "video", "file", "signature", "rank"
+  ]);
+  if (affectedFields.some(field =>
+        field.inRepeat || unsupportedTypes.has(field.type)
+      ) ||
+      new Set(affectedFields.map(field => field.key)).size !== affectedFields.length) {
+    return { error: "يحتوي النموذج على حقل معقد أو متكرر بعد تاريخ الميلاد البديل؛ يلزم تصحيح يدوي." };
+  }
+  const lastFieldValue = record[affectedFields[affectedFields.length - 1].key];
+  if (lastFieldValue !== undefined && lastFieldValue !== null && lastFieldValue !== "") {
+    return { error: "آخر حقل في السجل يحتوي على قيمة؛ لا يمكن إزاحة الحقول بأمان دون فقدانها." };
+  }
+
+  const patch = {};
+  const changes = affectedFields.map((field, index) => {
+    const oldValue = record[field.key];
+    const newValue = index === 0 ? "" : record[affectedFields[index - 1].key];
+    if (newValue !== undefined && newValue !== null &&
+        !["string", "number", "boolean"].includes(typeof newValue)) {
+      return null;
+    }
+    const normalizedNewValue = newValue === undefined || newValue === null
+      ? ""
+      : String(newValue);
+    patch[field.key] = normalizedNewValue;
+    return {
+      field: field.key,
+      label: field.labels[0] || field.key,
+      before: oldValue === undefined || oldValue === null ? "" : String(oldValue),
+      after: normalizedNewValue
+    };
+  });
+  if (changes.some(change => change === null)) {
+    return { error: "يوجد حقل غير نصي ضمن القيم المزاحة؛ يلزم تصحيح يدوي." };
+  }
+
+  const snapshot = JSON.stringify({
+    id: record._id,
+    fields: affectedFields.map(field => [field.key, record[field.key] ?? null]),
+    patch
+  });
+  const fingerprint = base64UrlEncode(new Uint8Array(
+    await crypto.subtle.digest("SHA-256", encoder.encode(snapshot))
+  ));
+  return { changes, patch, fingerprint };
+}
+
+function isSameOriginJsonPost(request) {
+  return request.method === "POST" &&
+    request.headers.get("Origin") === new URL(request.url).origin &&
+    (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase() ===
+      "application/json";
+}
+
+async function readJsonBody(request) {
+  const text = await request.text();
+  if (text.length > 4096) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchKoboJson(url, env) {
+  const response = await fetch(url, {
+    headers: {
+      "Accept": "application/json",
+      "Authorization": `Token ${env.KOBO_TOKEN}`
+    },
+    redirect: "follow"
+  });
+  if (!response.ok) {
+    throw new Error(`KoboToolbox returned HTTP ${response.status}.`);
+  }
+  return response.json();
+}
+
+async function getCorrectionContext(submissionId, env) {
+  const base = `https://kf.kobotoolbox.org/api/v2/assets/${NORTH_WEST_ASSET_UID}`;
+  const [record, content] = await Promise.all([
+    fetchKoboJson(`${base}/data/${submissionId}/?format=json`, env),
+    fetchKoboJson(`${base}/content/?format=json`, env)
+  ]);
+  if (!record || Number(record._id) !== submissionId ||
+      !content || !content.data || !Array.isArray(content.data.survey)) {
+    throw new Error("KoboToolbox returned an invalid submission or form schema.");
+  }
+  const plan = await correctionPlan(record, content.data.survey);
+  return { record, plan };
+}
+
+async function signCorrectionReview(claims, env) {
+  const payload = base64UrlEncode(encoder.encode(JSON.stringify(claims)));
+  const key = await importHmacKey(env.SESSION_SECRET, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
+  return `${payload}.${base64UrlEncode(signature)}`;
+}
+
+async function verifyCorrectionReview(token, env) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  try {
+    const key = await importHmacKey(env.SESSION_SECRET, ["verify"]);
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      base64UrlDecode(parts[1]),
+      encoder.encode(parts[0])
+    );
+    if (!valid) return null;
+    const claims = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
+    if (!Number.isSafeInteger(claims.exp) || claims.exp <= Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return claims;
+  } catch {
+    return null;
+  }
+}
+
+async function authorizeCorrectionRequest(request, env) {
+  if (!isSameOriginJsonPost(request)) {
+    return { response: privateJson({ error: "يُسمح بطلبات التعديل من الصفحة نفسها فقط." }, 403) };
+  }
+  if (!authIsConfigured(request, env)) {
+    return { response: privateJson({ error: "تسجيل دخول الموظفين غير مُهيأ." }, 503) };
+  }
+  const email = await authenticatedEmail(request, env);
+  if (!email) return { response: privateJson({ error: "يلزم تسجيل الدخول." }, 401) };
+  if (!env.KOBO_TOKEN) {
+    return { response: privateJson({ error: "رمز Kobo غير مُهيأ على الخادم." }, 503) };
+  }
+  const body = await readJsonBody(request);
+  if (!body || !Number.isSafeInteger(Number(body.submissionId)) ||
+      Number(body.submissionId) <= 0) {
+    return { response: privateJson({ error: "معرّف السجل غير صالح." }, 400) };
+  }
+  return { email, submissionId: Number(body.submissionId), body };
+}
+
+async function serveCorrectionPreview(request, env) {
+  if (request.method !== "POST") {
+    return privateJson({ error: "Method not allowed." }, 405);
+  }
+  const authorization = await authorizeCorrectionRequest(request, env);
+  if (authorization.response) return authorization.response;
+
+  try {
+    const { record, plan } = await getCorrectionContext(authorization.submissionId, env);
+    if (plan.error) return privateJson({ error: plan.error }, 409);
+    const reviewToken = await signCorrectionReview({
+      submissionId: authorization.submissionId,
+      email: authorization.email,
+      fingerprint: plan.fingerprint,
+      exp: Math.floor(Date.now() / 1000) + CORRECTION_REVIEW_TTL
+    }, env);
+    return privateJson({
+      submissionId: record._id,
+      changes: plan.changes.map(({ label, before, after }) => ({ label, before, after })),
+      reviewToken
+    }, 200);
+  } catch (error) {
+    console.error("Could not prepare a Kobo correction preview.", error);
+    return privateJson({ error: "تعذر قراءة سجل Kobo للتحقق من التصحيح." }, 502);
+  }
+}
+
+async function serveCorrectionApply(request, env) {
+  if (request.method !== "POST") {
+    return privateJson({ error: "Method not allowed." }, 405);
+  }
+  const authorization = await authorizeCorrectionRequest(request, env);
+  if (authorization.response) return authorization.response;
+  if (authorization.body.confirmation !== true) {
+    return privateJson({ error: "يلزم تأكيد مراجعة التغييرات قبل الحفظ." }, 400);
+  }
+
+  const claims = await verifyCorrectionReview(authorization.body.reviewToken, env);
+  if (!claims ||
+      claims.submissionId !== authorization.submissionId ||
+      claims.email !== authorization.email) {
+    return privateJson({ error: "انتهت صلاحية المعاينة أو لم تعد صالحة؛ أعد مراجعة السجل." }, 409);
+  }
+
+  try {
+    const { record, plan } = await getCorrectionContext(authorization.submissionId, env);
+    if (plan.error || plan.fingerprint !== claims.fingerprint) {
+      return privateJson({
+        error: plan.error || "تغير السجل منذ المعاينة؛ أعد مراجعة القيم قبل الحفظ."
+      }, 409);
+    }
+
+    const updateResponse = await fetch(
+      `https://kf.kobotoolbox.org/api/v2/assets/${NORTH_WEST_ASSET_UID}/data/bulk/`,
+      {
+        method: "PATCH",
+        headers: {
+          "Accept": "application/json",
+          "Authorization": `Token ${env.KOBO_TOKEN}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          payload: {
+            submission_ids: [authorization.submissionId],
+            data: plan.patch
+          }
+        }),
+        redirect: "follow"
+      }
+    );
+    if (!updateResponse.ok) {
+      console.error("KoboToolbox rejected a reviewed correction. HTTP", updateResponse.status);
+      return privateJson({ error: `رفض Kobo حفظ التصحيح (HTTP ${updateResponse.status}).` }, 502);
+    }
+
+    const verification = await fetchKoboJson(
+      `https://kf.kobotoolbox.org/api/v2/assets/${NORTH_WEST_ASSET_UID}/data/${authorization.submissionId}/?format=json`,
+      env
+    );
+    const verified = Object.entries(plan.patch).every(([field, value]) =>
+      String(verification[field] ?? "") === value
+    );
+    if (!verified) {
+      console.error("Kobo correction verification did not match.", authorization.submissionId);
+      return privateJson({
+        error: "أرسل Kobo التعديل لكن تعذر التحقق من كل القيم؛ راجع السجل قبل إعادة المحاولة.",
+        writeSubmitted: true
+      }, 502);
+    }
+
+    console.info("Reviewed Kobo correction applied.", JSON.stringify({
+      email: authorization.email,
+      submissionId: authorization.submissionId,
+      changedFields: Object.keys(plan.patch).length,
+      timestamp: new Date().toISOString()
+    }));
+    return privateJson({
+      success: true,
+      submissionId: record._id,
+      changedFields: Object.keys(plan.patch).length
+    }, 200);
+  } catch (error) {
+    console.error("Could not apply a reviewed Kobo correction.", error);
+    return privateJson({ error: "تعذر إكمال التصحيح؛ تحقق من حالة السجل في Kobo قبل إعادة المحاولة." }, 502);
+  }
 }
 
 function corsHeaders(origin, allowedOrigin) {
@@ -791,6 +1140,12 @@ export default {
     }
     if (url.pathname === STAFF_PAGE_PATH) return serveStaffPage(request, env);
     if (url.pathname === STAFF_RECORDS_PATH) return serveStaffRecords(request, env);
+    if (url.pathname === STAFF_CORRECTION_PREVIEW_PATH) {
+      return serveCorrectionPreview(request, env);
+    }
+    if (url.pathname === STAFF_CORRECTION_APPLY_PATH) {
+      return serveCorrectionApply(request, env);
+    }
 
     const origin = request.headers.get("Origin") || "";
     const allowedOrigin = env.ALLOWED_ORIGIN;

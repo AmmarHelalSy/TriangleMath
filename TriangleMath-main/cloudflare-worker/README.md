@@ -8,11 +8,15 @@ This project contains a Cloudflare Worker that fetches KoboToolbox exports serve
 - `/statistics/north-west` returns aggregate statistics for the north-west sector. It does not return names, IDs, phone numbers, addresses, notes, or raw CSV rows.
 - `/staff/north-west` serves the north-west record directory after staff sign-in.
 - `/staff/api/north-west/records` returns all CSV columns and records only to an authenticated, allowlisted staff account.
+- `/staff/api/north-west/corrections/preview` prepares a read-only before/after preview for one detected shifted record.
+- `/staff/api/north-west/corrections/apply` writes one explicitly approved correction to Kobo, then verifies the saved values.
 - `/auth/login`, `/auth/callback`, and `/auth/logout` provide Google sign-in and session management.
 
 The export routes are explicitly allowlisted in `index.js`; the Worker is not an arbitrary URL proxy.
 The staff page is served by this Worker, not GitHub Pages, so the page and its authenticated data endpoint share the same origin. Staff records are never added to the public service-worker cache.
 Statistics and staff records detect the known legacy missing alternate-birthdate cell when the alternate-date field contains a phone number and the following phone/residence cells are blank or match the expected residence/house-number pattern. They then insert one blank cell before the phone. Detection accepts Arabic-Indic and Persian numerals. Other row-shift patterns are left unchanged.
+
+The legacy export alignment above changes only the displayed/exported rows; it does not modify Kobo. The protected staff page separately offers a Kobo correction preview for candidate records. The preview reads the raw submission and form schema, requires the phone/residence/house-number pattern to match, and proposes shifting the values across the remaining form fields. It refuses to prepare a correction when fields repeat, the form order cannot be verified, or a non-empty final field could be lost. Staff must review the full before/after list and explicitly confirm each record. The Worker rechecks the record against the preview before writing and verifies the result afterward. Corrections are never applied in bulk.
 
 ## 1. Deploy the Worker
 
@@ -52,7 +56,7 @@ wrangler secret put KOBO_TOKEN
 
 Paste the KoboToolbox API token when prompted. The token stays on Cloudflare and is never sent to the browser or committed to GitHub.
 
-The same secret is used for both exports. If both exports are public and work without authentication, leave `KOBO_TOKEN` unset.
+The same secret is used for both exports and the protected correction workflow. It must have permission to edit submissions in the north-west Kobo asset for write-back to work. If both exports are public and work without authentication, leave `KOBO_TOKEN` unset; the directory remains read-only in that case.
 
 ## 4. Configure staff sign-in
 
@@ -87,6 +91,7 @@ The staff directory uses a short-lived, signed, HttpOnly session cookie, validat
 
 - Open the GitHub Pages `martyrApp.html` page and the north-west sector statistics page.
 - Follow the staff-directory link and verify that an allowlisted Google account can sign in and view records, while a non-allowlisted account cannot.
+- For any candidate correction, inspect every before/after value. Only use the save checkbox after confirming the proposed values are correct; verify the result in Kobo.
 - Check that the martyr directory search/place filters work and the staff directory search/pagination work.
 - Use the Reload data button to verify a fresh request.
 - If the Worker reports HTTP 502, check that the Kobo export URL is valid and, for a private asset, that `KOBO_TOKEN` is correct.

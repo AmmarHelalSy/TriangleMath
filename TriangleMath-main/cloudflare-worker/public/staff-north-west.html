@@ -128,6 +128,36 @@
             gap: 12px;
             margin-top: 16px;
         }
+        .correction-dialog {
+            width: min(900px, calc(100vw - 24px));
+            max-height: 85vh;
+            overflow: auto;
+            border: 0;
+            border-radius: 12px;
+            padding: 22px;
+            color: #1e293b;
+            box-shadow: 0 20px 60px #0004;
+            direction: rtl;
+        }
+        .correction-dialog::backdrop { background: #0f172a99; }
+        .correction-dialog h2 { margin: 0 0 10px; }
+        .correction-dialog table { width: 100%; }
+        .correction-dialog th, .correction-dialog td {
+            max-width: 320px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+        .correction-confirmation {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            margin: 16px 0;
+            line-height: 1.6;
+        }
+        .correction-confirmation input { width: auto; min-height: auto; margin-top: 5px; }
+        .correction-actions { display: flex; gap: 10px; justify-content: flex-start; }
+        .correction-actions .secondary { background: #475569; }
+        #correctionStatus { margin: 12px 0; }
         @media (max-width: 700px) {
             body { padding: 8px; }
             .container { padding: 18px 12px; }
@@ -209,8 +239,23 @@
         </nav>
     </div>
 </main>
+<dialog id="correctionDialog" class="correction-dialog" aria-labelledby="correctionTitle">
+    <h2 id="correctionTitle">مراجعة تصحيح سجل Kobo</h2>
+    <p id="correctionStatus" class="message" role="status" aria-live="polite"></p>
+    <div id="correctionDiff" hidden></div>
+    <label id="correctionConfirmationLabel" class="correction-confirmation" hidden>
+        <input id="correctionConfirmation" type="checkbox">
+        <span>راجعت القيم أعلاه وأوافق على حفظها في سجل Kobo المحدد. هذا التعديل دائم.</span>
+    </label>
+    <div class="correction-actions">
+        <button id="applyCorrection" type="button" disabled hidden>حفظ التصحيح في Kobo</button>
+        <form method="dialog"><button class="secondary" type="submit">إغلاق</button></form>
+    </div>
+</dialog>
 <script>
     const API_URL = "/staff/api/north-west/records";
+    const CORRECTION_PREVIEW_URL = "/staff/api/north-west/corrections/preview";
+    const CORRECTION_APPLY_URL = "/staff/api/north-west/corrections/apply";
     const numberFormatter = new Intl.NumberFormat("ar");
     const collator = new Intl.Collator("ar", { sensitivity: "base", numeric: true });
     const searchInput = document.getElementById("search");
@@ -230,9 +275,17 @@
     const previousButton = document.getElementById("previous");
     const nextButton = document.getElementById("next");
     const reloadButton = document.getElementById("reload");
+    const correctionDialog = document.getElementById("correctionDialog");
+    const correctionStatus = document.getElementById("correctionStatus");
+    const correctionDiff = document.getElementById("correctionDiff");
+    const correctionConfirmationLabel = document.getElementById("correctionConfirmationLabel");
+    const correctionConfirmation = document.getElementById("correctionConfirmation");
+    const applyCorrectionButton = document.getElementById("applyCorrection");
     let headers = [];
     let records = [];
     let correctedRows = 0;
+    let correctedRecordIds = new Set();
+    let currentCorrectionReview = null;
     let fieldIndexes = {};
     let sortIndexes = [];
     let page = 1;
@@ -266,7 +319,8 @@
             lastName: findHeaderIndex(["الكنية", "اللقب"]),
             fatherName: findHeaderIndex(["اسم الأب"]),
             grandfatherName: findHeaderIndex(["اسم الجد"]),
-            sector: findHeaderIndex(["القطاع"])
+            sector: findHeaderIndex(["القطاع"]),
+            submissionId: findHeaderIndex(["_id"])
         };
         sortIndexes = [
             fieldIndexes.fullName,
@@ -331,6 +385,14 @@
             cell.textContent = header;
             headings.appendChild(cell);
         });
+        const showCorrectionActions =
+            fieldIndexes.submissionId >= 0 && correctedRecordIds.size > 0;
+        if (showCorrectionActions) {
+            const actionHeading = document.createElement("th");
+            actionHeading.scope = "col";
+            actionHeading.textContent = "تصحيح بيانات Kobo";
+            headings.appendChild(actionHeading);
+        }
 
         recordsElement.replaceChildren();
         const fragment = document.createDocumentFragment();
@@ -343,6 +405,20 @@
                 cell.dir = "auto";
                 row.appendChild(cell);
             });
+            if (showCorrectionActions) {
+                const actionCell = document.createElement("td");
+                const submissionId = record[fieldIndexes.submissionId];
+                if (correctedRecordIds.has(submissionId)) {
+                    const reviewButton = document.createElement("button");
+                    reviewButton.type = "button";
+                    reviewButton.textContent = "مراجعة";
+                    reviewButton.addEventListener("click", () =>
+                        openCorrectionReview(submissionId, reviewButton)
+                    );
+                    actionCell.appendChild(reviewButton);
+                }
+                row.appendChild(actionCell);
+            }
             fragment.appendChild(row);
         });
         recordsElement.appendChild(fragment);
@@ -352,7 +428,7 @@
             numberFormatter.format(records.length) + ")." +
             (correctedRows > 0
                 ? " تمت إعادة محاذاة " + numberFormatter.format(correctedRows) +
-                    " سجلًا بسبب حقل تاريخ الميلاد البديل."
+                    " سجلًا للعرض فقط. لم تُعدّل هذه السجلات في Kobo."
                 : "");
         pageInfo.textContent = "الصفحة " + numberFormatter.format(page) +
             " من " + numberFormatter.format(pageCount);
@@ -399,6 +475,8 @@
                 !Array.isArray(data.records) ||
                 !Number.isSafeInteger(data.correctedRows) ||
                 data.correctedRows < 0 ||
+                !Array.isArray(data.correctedRecordIds) ||
+                !data.correctedRecordIds.every(id => typeof id === "string" && /^\d+$/.test(id)) ||
                 !data.records.every(record =>
                     Array.isArray(record) && record.every(value => typeof value === "string")
                 )) {
@@ -407,6 +485,7 @@
             headers = data.headers;
             records = data.records;
             correctedRows = data.correctedRows;
+            correctedRecordIds = new Set(data.correctedRecordIds);
             configureFields();
 
             sectorFilter.replaceChildren(new Option("كل القطاعات", ""));
@@ -437,6 +516,124 @@
         }
     }
 
+    async function openCorrectionReview(submissionId, button) {
+        if (correctionDialog.open) return;
+        currentCorrectionReview = null;
+        correctionDiff.replaceChildren();
+        correctionConfirmation.checked = false;
+        correctionConfirmationLabel.hidden = true;
+        applyCorrectionButton.hidden = true;
+        applyCorrectionButton.disabled = true;
+        correctionStatus.className = "message";
+        correctionStatus.textContent = "جارٍ التحقق من القيم المخزنة في Kobo…";
+        correctionDialog.showModal();
+        button.disabled = true;
+        try {
+            const response = await fetch(CORRECTION_PREVIEW_URL, {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ submissionId })
+            });
+            if (response.status === 401) {
+                window.location.assign("/auth/login");
+                return;
+            }
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "تعذر إعداد المعاينة.");
+            if (!Array.isArray(data.changes) || typeof data.reviewToken !== "string") {
+                throw new Error("استجابة معاينة التصحيح غير صالحة.");
+            }
+            currentCorrectionReview = { submissionId, reviewToken: data.reviewToken };
+            const table = document.createElement("table");
+            const thead = document.createElement("thead");
+            const headingRow = document.createElement("tr");
+            ["الحقل", "القيمة الحالية في Kobo", "القيمة المقترحة"].forEach(label => {
+                const cell = document.createElement("th");
+                cell.scope = "col";
+                cell.textContent = label;
+                headingRow.appendChild(cell);
+            });
+            thead.appendChild(headingRow);
+            table.appendChild(thead);
+            const tbody = document.createElement("tbody");
+            data.changes.forEach(change => {
+                const row = document.createElement("tr");
+                [change.label, change.before, change.after].forEach(value => {
+                    const cell = document.createElement("td");
+                    cell.textContent = String(value || "");
+                    cell.dir = "auto";
+                    row.appendChild(cell);
+                });
+                tbody.appendChild(row);
+            });
+            table.appendChild(tbody);
+            correctionDiff.appendChild(table);
+            correctionDiff.hidden = false;
+            correctionStatus.textContent =
+                "راجع جميع القيم. لن يُكتب شيء إلى Kobo قبل تأكيدك أدناه.";
+            correctionConfirmationLabel.hidden = false;
+            applyCorrectionButton.hidden = false;
+        } catch (error) {
+            console.error("Could not preview a Kobo correction:", error);
+            correctionStatus.className = "message error";
+            correctionStatus.textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function applyCorrection() {
+        if (!currentCorrectionReview || !correctionConfirmation.checked) return;
+        applyCorrectionButton.disabled = true;
+        correctionStatus.className = "message";
+        correctionStatus.textContent = "جارٍ حفظ التصحيح والتحقق منه في Kobo…";
+        try {
+            const response = await fetch(CORRECTION_APPLY_URL, {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    submissionId: currentCorrectionReview.submissionId,
+                    reviewToken: currentCorrectionReview.reviewToken,
+                    confirmation: true
+                })
+            });
+            if (response.status === 401) {
+                window.location.assign("/auth/login");
+                return;
+            }
+            const data = await response.json();
+            if (!response.ok) {
+                if (response.status === 409 || data.writeSubmitted === true) {
+                    currentCorrectionReview = null;
+                    correctionConfirmationLabel.hidden = true;
+                    applyCorrectionButton.hidden = true;
+                }
+                throw new Error(data.error || "تعذر حفظ التصحيح.");
+            }
+            correctionStatus.textContent =
+                "تم حفظ التصحيح والتحقق منه في Kobo. الحقول المعدلة: " +
+                numberFormatter.format(data.changedFields) + ".";
+            correctionConfirmationLabel.hidden = true;
+            currentCorrectionReview = null;
+            await loadRecords();
+        } catch (error) {
+            console.error("Could not apply a reviewed Kobo correction:", error);
+            correctionStatus.className = "message error";
+            correctionStatus.textContent = error.message;
+            applyCorrectionButton.disabled = false;
+        }
+    }
+
     function resetPageAndRender() {
         page = 1;
         render();
@@ -463,6 +660,10 @@
         render();
     });
     reloadButton.addEventListener("click", loadRecords);
+    correctionConfirmation.addEventListener("change", () => {
+        applyCorrectionButton.disabled = !correctionConfirmation.checked;
+    });
+    applyCorrectionButton.addEventListener("click", applyCorrection);
     loadRecords();
 </script>
 </body>
