@@ -292,7 +292,7 @@ test("Kobo correction preview refuses to shift a non-empty final field", async (
   assert.match((await response.json()).error, /آخر حقل/);
 });
 
-test("staff records expose IDs for rows that need a display-only alignment review", async () => {
+test("staff records expose original shifted rows for correction review", async () => {
   const sessionCookie = await signInAsStaff();
   globalThis.fetch = async (input, init = {}) => {
     assert.equal(String(input), "https://kf.kobotoolbox.org/api/v2/assets/aT7dXANQGqFnZkhPZuxvW7/export-settings/esSPeXoh4iY8RfiTfKk8T7Q/data.csv");
@@ -314,7 +314,16 @@ test("staff records expose IDs for rows that need a display-only alignment revie
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.correctedRows, 1);
-  assert.deepEqual(data.correctedRecordIds, ["860909594"]);
+  assert.deepEqual(data.correctionCandidates.map(candidate => candidate.submissionId), [
+    "860909594"
+  ]);
+  assert.deepEqual(data.correctionCandidates[0].sourceRecord, [
+    "1989-09-01",
+    "0957881240",
+    "_",
+    "00186",
+    "860909594"
+  ]);
   const idIndex = data.headers.indexOf("_id");
   assert.equal(data.records[0][idIndex], "860909594");
 });

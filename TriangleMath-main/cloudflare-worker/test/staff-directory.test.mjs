@@ -68,6 +68,9 @@ function createPage(data, previewData) {
     "previous",
     "next",
     "reload",
+    "correctionCandidates",
+    "correctionCandidateHeadings",
+    "correctionCandidateRecords",
     "correctionDialog",
     "correctionTitle",
     "correctionStatus",
@@ -129,7 +132,7 @@ test("north-west directory filters by name fields and sector, and sorts Arabic n
       ["أحمد", "العزو", "عبد السلام", "زيد", "القطاع الغربي", "ملاحظة"]
     ],
     correctedRows: 0,
-    correctedRecordIds: []
+    correctionCandidates: []
   });
   await new Promise(resolve => setImmediate(resolve));
 
@@ -158,7 +161,10 @@ test("correction preview shows the full before-and-after record and waits for ap
     headers: ["_id", "الاسم"],
     records: [["123", "أحمد"]],
     correctedRows: 1,
-    correctedRecordIds: ["123"]
+    correctionCandidates: [{
+      submissionId: "123",
+      sourceRecord: ["123", "أحمد"]
+    }]
   }, {
     submissionId: 123,
     reviewToken: "signed-preview",
@@ -170,7 +176,13 @@ test("correction preview shows the full before-and-after record and waits for ap
   });
   await new Promise(resolve => setImmediate(resolve));
 
-  const reviewButton = elements.get("records").children[0].children[2].children[0];
+  assert.equal(elements.get("correctionCandidates").hidden, false);
+  const rawCandidateRow = elements.get("correctionCandidateRecords").children[0];
+  assert.deepEqual(rawCandidateRow.children.slice(0, 2).map(cell => cell.textContent), [
+    "123",
+    "أحمد"
+  ]);
+  const reviewButton = rawCandidateRow.children[2].children[0];
   await reviewButton.listeners.click();
 
   const previewRows = elements.get("correctionDiff").children[0].children[1].children;

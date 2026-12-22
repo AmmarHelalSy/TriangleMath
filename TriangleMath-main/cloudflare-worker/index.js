@@ -257,11 +257,11 @@ function normalizeLegacyBirthDateRows(rows) {
       phoneIndex !== alternateBirthDateIndex + 1 ||
       residenceIndex !== phoneIndex + 1 ||
       houseNumberIndex !== residenceIndex + 1) {
-    return { rows, correctedRows: 0, correctedRecordIds: [] };
+    return { rows, correctedRows: 0, correctionCandidates: [] };
   }
 
   let correctedRows = 0;
-  const correctedRecordIds = [];
+  const correctionCandidates = [];
   const normalizedRows = [rows[0]];
   for (const row of rows.slice(1)) {
     const phoneValue = (row[phoneIndex] || "").trim();
@@ -283,10 +283,10 @@ function normalizeLegacyBirthDateRows(rows) {
       ? normalizedRow[submissionIdIndex]
       : "";
     if (/^\d+$/.test(submissionId || "")) {
-      correctedRecordIds.push(submissionId);
+      correctionCandidates.push({ submissionId, sourceRecord: row });
     }
   }
-  return { rows: normalizedRows, correctedRows, correctedRecordIds };
+  return { rows: normalizedRows, correctedRows, correctionCandidates };
 }
 
 function findOptionLabel(value, choices) {
@@ -739,12 +739,12 @@ async function serveStaffRecords(request, env) {
 
   let rows;
   let correctedRows;
-  let correctedRecordIds;
+  let correctionCandidates;
   try {
     const normalized = normalizeLegacyBirthDateRows(parseCsv(await upstream.text()));
     rows = normalized.rows;
     correctedRows = normalized.correctedRows;
-    correctedRecordIds = normalized.correctedRecordIds;
+    correctionCandidates = normalized.correctionCandidates;
   } catch (error) {
     console.error("Could not parse the KoboToolbox staff export.", error);
     return privateJson({ error: "Could not parse the KoboToolbox export." }, 502);
@@ -762,7 +762,7 @@ async function serveStaffRecords(request, env) {
     headers: headersInExport,
     records,
     correctedRows,
-    correctedRecordIds
+    correctionCandidates
   }, 200);
 }
 
