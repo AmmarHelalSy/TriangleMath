@@ -196,6 +196,10 @@
             if (!response.ok) {
                 throw new Error("أعاد خادم الإحصاء رمز HTTP " + response.status + ".");
             }
+            const contentType = response.headers.get("content-type") || "";
+            if (!contentType.toLowerCase().includes("application/json")) {
+                throw new Error("استجابة العامل ليست JSON. أعد نشر إصدار إحصاءات القطاع.");
+            }
             renderStatistics(await response.json());
         } catch (error) {
             console.error("Could not load sector statistics:", error);
