@@ -1,9 +1,9 @@
 
 {
     "id": "./",
-    "name": "Triangle Math Exercise",
-    "short_name": "Triangle Math",
-    "description": "Addition, subtraction, multiplication, and division exercises.",
+    "name": "بلدية الدار الكبيرة وMath Games",
+    "short_name": "الدار الكبيرة",
+    "description": "بوابة بلدية الدار الكبيرة وألعاب الرياضيات.",
     "start_url": "./index.html",
     "scope": "./",
     "display": "standalone",
