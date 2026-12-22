@@ -203,8 +203,14 @@ function findColumn(headers, aliases) {
   });
 }
 
+function toAsciiDigits(value) {
+  return value
+    .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 0x06f0));
+}
+
 function validIsoDate(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value || "").trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(toAsciiDigits((value || "").trim()));
   if (!match) return false;
   const [, year, month, day] = match.map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
@@ -214,7 +220,7 @@ function validIsoDate(value) {
 }
 
 function looksLikePhoneNumber(value) {
-  const candidate = value.trim();
+  const candidate = toAsciiDigits(value.trim());
   if (!/^\+?[\d\s().-]+$/.test(candidate)) return false;
   const digits = candidate.replace(/\D/g, "");
   return digits.length >= 9 && digits.length <= 15;
@@ -226,7 +232,7 @@ function looksLikeResidenceValue(value) {
 }
 
 function looksLikeHouseNumber(value) {
-  return /^(?:[A-Za-z]{1,3})?\d{1,12}$/.test(value.trim());
+  return /^(?:[A-Za-z]{1,3})?\d{1,12}$/.test(toAsciiDigits(value.trim()));
 }
 
 // Older exports may omit the alternate-birthdate cell and shift the following values left.
