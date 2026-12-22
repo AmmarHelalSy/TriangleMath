@@ -77,10 +77,16 @@
         }
         button:hover { background: #1d4ed8; }
         .summary {
-            min-height: 24px;
+            display: inline-flex;
+            align-items: center;
+            min-height: 34px;
             margin: 12px 0;
-            color: #475569;
+            padding: 7px 12px;
+            border-radius: 999px;
+            background: #eff6ff;
+            color: #1d4ed8;
             font-size: 14px;
+            font-weight: bold;
         }
         .message {
             padding: 14px;
@@ -96,26 +102,53 @@
         .message a { color: inherit; }
         .table-wrap {
             overflow-x: auto;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
+            border: 1px solid #dbe4f0;
+            border-radius: 14px;
+            background: white;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
         }
         table {
             width: 100%;
+            min-width: 820px;
             border-collapse: collapse;
             text-align: right;
         }
         th, td {
-            padding: 12px;
-            border-bottom: 1px solid #e2e8f0;
+            padding: 14px 16px;
+            border-bottom: 1px solid #edf2f7;
             vertical-align: top;
         }
         th {
-            background: #f8fafc;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: #f1f5f9;
             color: #334155;
             font-size: 14px;
             white-space: nowrap;
+            border-bottom: 1px solid #dbe4f0;
+        }
+        tbody tr {
+            transition: background 160ms ease, box-shadow 160ms ease;
+        }
+        tbody tr:nth-child(even) { background: #fafcff; }
+        tbody tr:hover {
+            background: #eff6ff;
+            box-shadow: inset 4px 0 0 #2563eb;
         }
         tbody tr:last-child td { border-bottom: 0; }
+        td.full-name {
+            color: #0f172a;
+            font-weight: bold;
+        }
+        td.place-name {
+            color: #334155;
+        }
+        td.date-name {
+            color: #64748b;
+            white-space: nowrap;
+            direction: rtl;
+        }
         td[dir="rtl"], th[dir="rtl"] {
             text-align: right;
             unicode-bidi: plaintext;
@@ -125,6 +158,60 @@
             .container { padding: 18px 12px; }
             .filters { grid-template-columns: 1fr; }
             button { width: 100%; }
+            .table-wrap {
+                overflow: visible;
+                border: 0;
+                background: transparent;
+                box-shadow: none;
+            }
+            table {
+                min-width: 0;
+                border-collapse: separate;
+                border-spacing: 0 10px;
+            }
+            thead {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip: rect(0 0 0 0);
+                clip-path: inset(50%);
+            }
+            tbody tr {
+                display: block;
+                margin-bottom: 10px;
+                overflow: hidden;
+                border: 1px solid #dbe4f0;
+                border-radius: 12px;
+                background: white;
+                box-shadow: 0 5px 16px rgba(15, 23, 42, 0.05);
+            }
+            tbody tr:nth-child(even) { background: white; }
+            tbody tr:hover {
+                background: #f8fbff;
+                box-shadow: 0 5px 16px rgba(37, 99, 235, 0.10);
+            }
+            tbody tr td {
+                display: grid;
+                grid-template-columns: 130px 1fr;
+                gap: 12px;
+                width: 100%;
+                padding: 10px 12px;
+                border-bottom: 1px solid #edf2f7;
+                text-align: right;
+            }
+            tbody tr td:last-child { border-bottom: 0; }
+            tbody tr td::before {
+                content: attr(data-label);
+                color: #64748b;
+                font-size: 12px;
+                font-weight: bold;
+            }
+            tbody tr td.full-name {
+                padding-top: 14px;
+                padding-bottom: 14px;
+                background: #f8fafc;
+            }
         }
     </style>
 </head>
@@ -311,6 +398,18 @@
                     const cell = document.createElement("td");
                     cell.textContent = record[key];
                     cell.dir = "auto";
+                    const labels = {
+                        fullName: "الاسم الكامل",
+                        lastName: "الكنية",
+                        fatherName: "اسم الأب",
+                        grandfatherName: "اسم الجد",
+                        place: "مكان الاستشهاد",
+                        date: "تاريخ الاستشهاد"
+                    };
+                    cell.dataset.label = labels[key];
+                    if (key === "fullName") cell.className = "full-name";
+                    if (key === "place") cell.className = "place-name";
+                    if (key === "date") cell.className = "date-name";
                     row.appendChild(cell);
                 });
             fragment.appendChild(row);
