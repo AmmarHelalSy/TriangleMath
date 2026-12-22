@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "triangle-math-v6";
+const CACHE_NAME = "triangle-math-v7";
 
 const FILES_TO_CACHE = [
     "./",
@@ -7,7 +7,6 @@ const FILES_TO_CACHE = [
     "./games.html",
     "./municipality.html",
     "./statistics.html",
-    "./statistics-north-west.html",
     "./statistics-north-west.html",
     "./triangle.html",
     "./malaufgaben.html",
