@@ -142,6 +142,7 @@
         .correction-dialog::backdrop { background: #0f172a99; }
         .correction-dialog h2 { margin: 0 0 10px; }
         .correction-dialog table { width: 100%; }
+        .correction-dialog tr.changed { background: #fff7ed; }
         .correction-dialog th, .correction-dialog td {
             max-width: 320px;
             white-space: pre-wrap;
@@ -276,6 +277,7 @@
     const nextButton = document.getElementById("next");
     const reloadButton = document.getElementById("reload");
     const correctionDialog = document.getElementById("correctionDialog");
+    const correctionTitle = document.getElementById("correctionTitle");
     const correctionStatus = document.getElementById("correctionStatus");
     const correctionDiff = document.getElementById("correctionDiff");
     const correctionConfirmationLabel = document.getElementById("correctionConfirmationLabel");
@@ -519,6 +521,7 @@
     async function openCorrectionReview(submissionId, button) {
         if (correctionDialog.open) return;
         currentCorrectionReview = null;
+        correctionTitle.textContent = "مراجعة تصحيح سجل Kobo " + submissionId;
         correctionDiff.replaceChildren();
         correctionConfirmation.checked = false;
         correctionConfirmationLabel.hidden = true;
@@ -545,7 +548,14 @@
             }
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || "تعذر إعداد المعاينة.");
-            if (!Array.isArray(data.changes) || typeof data.reviewToken !== "string") {
+            if (!Array.isArray(data.preview) ||
+                !data.preview.every(change =>
+                    change &&
+                    typeof change.label === "string" &&
+                    typeof change.before === "string" &&
+                    typeof change.after === "string"
+                ) ||
+                typeof data.reviewToken !== "string") {
                 throw new Error("استجابة معاينة التصحيح غير صالحة.");
             }
             currentCorrectionReview = { submissionId, reviewToken: data.reviewToken };
@@ -561,8 +571,9 @@
             thead.appendChild(headingRow);
             table.appendChild(thead);
             const tbody = document.createElement("tbody");
-            data.changes.forEach(change => {
+            data.preview.forEach(change => {
                 const row = document.createElement("tr");
+                if (change.before !== change.after) row.className = "changed";
                 [change.label, change.before, change.after].forEach(value => {
                     const cell = document.createElement("td");
                     cell.textContent = String(value || "");
@@ -575,7 +586,7 @@
             correctionDiff.appendChild(table);
             correctionDiff.hidden = false;
             correctionStatus.textContent =
-                "راجع جميع القيم. لن يُكتب شيء إلى Kobo قبل تأكيدك أدناه.";
+                "يعرض الجدول السجل كاملا قبل التصحيح وبعده. الحقول المتغيرة مظللة. لن يُكتب شيء إلى Kobo قبل تأكيدك أدناه.";
             correctionConfirmationLabel.hidden = false;
             applyCorrectionButton.hidden = false;
         } catch (error) {

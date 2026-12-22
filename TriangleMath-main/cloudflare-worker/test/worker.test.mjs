@@ -169,8 +169,17 @@ test("Kobo correction requires a preview, explicit confirmation, and unchanged s
   );
   assert.equal(previewResponse.status, 200);
   const preview = await previewResponse.json();
-  assert.equal(preview.changes[0].before, "0957881240");
-  assert.equal(preview.changes[0].after, "");
+  assert.equal(preview.preview.length, survey.length);
+  assert.deepEqual(preview.preview[0], {
+    label: "تاريخ الميلاد",
+    before: "1989-09-01",
+    after: "1989-09-01"
+  });
+  const alternateDatePreview = preview.preview.find(change =>
+    change.label === "تاريخ الميلاد البديل اذا لم ينجح السابق"
+  );
+  assert.equal(alternateDatePreview.before, "0957881240");
+  assert.equal(alternateDatePreview.after, "");
   assert.equal(updateCalls, 0);
   assert.equal(record.alternate_birth_date, "0957881240");
 

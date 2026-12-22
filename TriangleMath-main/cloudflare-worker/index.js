@@ -874,9 +874,12 @@ async function correctionPlan(record, survey) {
       : String(newValue);
     patch[field.key] = normalizedNewValue;
     return {
-      field: field.key,
       label: field.labels[0] || field.key,
-      before: oldValue === undefined || oldValue === null ? "" : String(oldValue),
+      before: oldValue === undefined || oldValue === null
+        ? ""
+        : ["string", "number", "boolean"].includes(typeof oldValue)
+          ? String(oldValue)
+          : JSON.stringify(oldValue),
       after: normalizedNewValue
     };
   });
@@ -884,15 +887,33 @@ async function correctionPlan(record, survey) {
     return { error: "يوجد حقل غير نصي ضمن القيم المزاحة؛ يلزم تصحيح يدوي." };
   }
 
+  const preview = fields.map((field, index) => {
+    const oldValue = record[field.key];
+    const newValue = index < alternateDateIndex
+      ? oldValue
+      : index === alternateDateIndex
+        ? ""
+        : record[fields[index - 1].key];
+    const displayValue = value => value === undefined || value === null
+      ? ""
+      : ["string", "number", "boolean"].includes(typeof value)
+        ? String(value)
+        : JSON.stringify(value);
+    return {
+      label: field.labels[0] || field.key,
+      before: displayValue(oldValue),
+      after: displayValue(newValue)
+    };
+  });
   const snapshot = JSON.stringify({
     id: record._id,
-    fields: affectedFields.map(field => [field.key, record[field.key] ?? null]),
+    fields: fields.map(field => [field.key, record[field.key] ?? null]),
     patch
   });
   const fingerprint = base64UrlEncode(new Uint8Array(
     await crypto.subtle.digest("SHA-256", encoder.encode(snapshot))
   ));
-  return { changes, patch, fingerprint };
+  return { preview, patch, fingerprint };
 }
 
 function isSameOriginJsonPost(request) {
@@ -1007,7 +1028,7 @@ async function serveCorrectionPreview(request, env) {
     }, env);
     return privateJson({
       submissionId: record._id,
-      changes: plan.changes.map(({ label, before, after }) => ({ label, before, after })),
+      preview: plan.preview,
       reviewToken
     }, 200);
   } catch (error) {

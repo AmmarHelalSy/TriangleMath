@@ -48,7 +48,7 @@ class FakeElement {
   showModal() {}
 }
 
-function createPage(data) {
+function createPage(data, previewData) {
   const elements = new Map();
   const ids = [
     "search",
@@ -69,6 +69,7 @@ function createPage(data) {
     "next",
     "reload",
     "correctionDialog",
+    "correctionTitle",
     "correctionStatus",
     "correctionDiff",
     "correctionConfirmationLabel",
@@ -93,15 +94,22 @@ function createPage(data) {
   const context = {
     document,
     Option: FakeOption,
-    fetch: async () => ({
-      status: 200,
-      ok: true,
-      headers: { get: () => "application/json; charset=utf-8" },
-      json: async () => data
-    }),
+    fetch: async (url, init) => {
+      elements.fetchRequests.push({ url, init });
+      const responseData = url === "/staff/api/north-west/corrections/preview"
+        ? previewData
+        : data;
+      return {
+        status: 200,
+        ok: true,
+        headers: { get: () => "application/json; charset=utf-8" },
+        json: async () => responseData
+      };
+    },
     window: { location: { assign: () => assert.fail("Unexpected sign-in redirect.") } },
     console: { error: (...args) => assert.fail(args.join(" ")) }
   };
+  elements.fetchRequests = [];
 
   new vm.Script(pageScript).runInNewContext(context);
   return elements;
@@ -143,6 +151,39 @@ test("north-west directory filters by name fields and sector, and sorts Arabic n
   elements.get("sectorFilter").listeners.change();
 
   assert.deepEqual(visibleNames(elements), ["أحمد"]);
+});
+
+test("correction preview shows the full before-and-after record and waits for approval", async () => {
+  const elements = createPage({
+    headers: ["_id", "الاسم"],
+    records: [["123", "أحمد"]],
+    correctedRows: 1,
+    correctedRecordIds: ["123"]
+  }, {
+    submissionId: 123,
+    reviewToken: "signed-preview",
+    preview: [
+      { label: "الاسم", before: "أحمد", after: "أحمد" },
+      { label: "تاريخ الميلاد البديل", before: "0957881240", after: "" },
+      { label: "رقم الهاتف", before: "_", after: "0957881240" }
+    ]
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  const reviewButton = elements.get("records").children[0].children[2].children[0];
+  await reviewButton.listeners.click();
+
+  const previewRows = elements.get("correctionDiff").children[0].children[1].children;
+  assert.deepEqual(previewRows.map(row => row.children.map(cell => cell.textContent)), [
+    ["الاسم", "أحمد", "أحمد"],
+    ["تاريخ الميلاد البديل", "0957881240", ""],
+    ["رقم الهاتف", "_", "0957881240"]
+  ]);
+  assert.equal(elements.get("correctionTitle").textContent, "مراجعة تصحيح سجل Kobo 123");
+  assert.equal(elements.get("correctionConfirmationLabel").hidden, false);
+  assert.equal(elements.get("applyCorrection").disabled, true);
+  assert.equal(elements.fetchRequests.length, 2);
+  assert.equal(elements.fetchRequests[1].url, "/staff/api/north-west/corrections/preview");
 });
 
 test("small-screen CSS keeps each result as one horizontally scrollable table row", () => {
