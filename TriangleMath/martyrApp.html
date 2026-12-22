@@ -38,7 +38,7 @@
         .intro { margin: 0; color: #64748b; }
         .filters {
             display: grid;
-            grid-template-columns: minmax(220px, 2fr) minmax(200px, 1fr) auto;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
             gap: 12px;
             align-items: end;
             margin: 24px 0 12px;
@@ -141,6 +141,26 @@
                    placeholder="اكتب للبحث في الدليل" disabled>
         </div>
         <div>
+            <label for="firstNameFilter">الاسم الأول</label>
+            <input id="firstNameFilter" type="search" autocomplete="off"
+                   placeholder="تصفية حسب الاسم الأول" disabled>
+        </div>
+        <div>
+            <label for="lastNameFilter">الكنية</label>
+            <input id="lastNameFilter" type="search" autocomplete="off"
+                   placeholder="تصفية حسب الكنية" disabled>
+        </div>
+        <div>
+            <label for="fatherNameFilter">اسم الأب</label>
+            <input id="fatherNameFilter" type="search" autocomplete="off"
+                   placeholder="تصفية حسب اسم الأب" disabled>
+        </div>
+        <div>
+            <label for="grandfatherNameFilter">اسم الجد</label>
+            <input id="grandfatherNameFilter" type="search" autocomplete="off"
+                   placeholder="تصفية حسب اسم الجد" disabled>
+        </div>
+        <div>
             <label for="placeFilter">التصفية حسب مكان الاستشهاد</label>
             <select id="placeFilter" disabled>
                 <option value="">كل الأماكن</option>
@@ -181,6 +201,10 @@
     const collator = new Intl.Collator("ar", { sensitivity: "base", numeric: true });
     const numberFormatter = new Intl.NumberFormat("ar");
     const searchInput = document.getElementById("search");
+    const firstNameFilter = document.getElementById("firstNameFilter");
+    const lastNameFilter = document.getElementById("lastNameFilter");
+    const fatherNameFilter = document.getElementById("fatherNameFilter");
+    const grandfatherNameFilter = document.getElementById("grandfatherNameFilter");
     const placeFilter = document.getElementById("placeFilter");
     const reloadButton = document.getElementById("reloadButton");
     const summary = document.getElementById("summary");
@@ -264,9 +288,17 @@
 
     function render() {
         const query = normalize(searchInput.value);
+        const firstNameQuery = normalize(firstNameFilter.value);
+        const lastNameQuery = normalize(lastNameFilter.value);
+        const fatherNameQuery = normalize(fatherNameFilter.value);
+        const grandfatherNameQuery = normalize(grandfatherNameFilter.value);
         const selectedPlace = placeFilter.value;
         const filteredRecords = records
             .filter(record => !query || normalize(record.searchable).includes(query))
+            .filter(record => !firstNameQuery || normalize(record.fullName).includes(firstNameQuery))
+            .filter(record => !lastNameQuery || normalize(record.lastName).includes(lastNameQuery))
+            .filter(record => !fatherNameQuery || normalize(record.fatherName).includes(fatherNameQuery))
+            .filter(record => !grandfatherNameQuery || normalize(record.grandfatherName).includes(grandfatherNameQuery))
             .filter(record => !selectedPlace || record.place === selectedPlace)
             .sort(compareRecords);
 
@@ -323,6 +355,10 @@
     async function loadData() {
         reloadButton.disabled = true;
         searchInput.disabled = true;
+        firstNameFilter.disabled = true;
+        lastNameFilter.disabled = true;
+        fatherNameFilter.disabled = true;
+        grandfatherNameFilter.disabled = true;
         placeFilter.disabled = true;
         tableWrap.hidden = true;
         message.hidden = false;
@@ -342,6 +378,10 @@
             placeFilter.replaceChildren(new Option("كل الأماكن", ""));
             places.forEach(place => placeFilter.add(new Option(place, place)));
             searchInput.disabled = false;
+            firstNameFilter.disabled = false;
+            lastNameFilter.disabled = false;
+            fatherNameFilter.disabled = false;
+            grandfatherNameFilter.disabled = false;
             placeFilter.disabled = false;
             render();
         } catch (error) {
@@ -352,6 +392,10 @@
     }
 
     searchInput.addEventListener("input", render);
+    firstNameFilter.addEventListener("input", render);
+    lastNameFilter.addEventListener("input", render);
+    fatherNameFilter.addEventListener("input", render);
+    grandfatherNameFilter.addEventListener("input", render);
     placeFilter.addEventListener("change", render);
     reloadButton.addEventListener("click", loadData);
     loadData();
