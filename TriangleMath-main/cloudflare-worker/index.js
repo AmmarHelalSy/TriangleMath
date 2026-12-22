@@ -258,10 +258,12 @@ function normalizeLegacyBirthDateRows(rows) {
   let correctedRows = 0;
   const normalizedRows = [rows[0]];
   for (const row of rows.slice(1)) {
+    const phoneValue = (row[phoneIndex] || "").trim();
+    const residenceValue = (row[residenceIndex] || "").trim();
     const shifted = validIsoDate(row[birthDateIndex]) &&
       looksLikePhoneNumber(row[alternateBirthDateIndex] || "") &&
-      looksLikeResidenceValue(row[phoneIndex] || "") &&
-      looksLikeHouseNumber(row[residenceIndex] || "");
+      (!phoneValue || looksLikeResidenceValue(phoneValue)) &&
+      (!residenceValue || looksLikeHouseNumber(residenceValue));
     if (!shifted) {
       normalizedRows.push(row);
       continue;

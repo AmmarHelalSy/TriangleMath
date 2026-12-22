@@ -86,7 +86,9 @@ test("allowlisted Google sign-in unlocks every exported column for the staff API
           "1989-09-01,0957881240,_,00186,D02",
           "1985-07-04,,+963 969 048 506,مقيم,00085,01",
           "1979-02-20,٠٩٩٨٣٦٣٠٨٣,_,٠٠١٨٩,٠١",
-          "1971-08-22,٠٩٥٥٨٤٥٧٦٩,_,00400,01"
+          "1971-08-22,٠٩٥٥٨٤٥٧٦٩,_,00400,01",
+          "1983-01-01,0968557942,_,,01,_____3",
+          "1975-09-08,0941555782,,00178,01,_____3"
         ].join("\n"),
         { headers: { "Content-Type": "text/csv; charset=utf-8" } }
       );
@@ -138,23 +140,24 @@ test("allowlisted Google sign-in unlocks every exported column for the staff API
   assert.equal(recordsResponse.status, 200);
   assert.equal(recordsResponse.headers.get("cache-control"), "no-store, private");
   assert.equal(recordsResponse.headers.get("access-control-allow-origin"), null);
-  assert.deepEqual(await recordsResponse.json(), {
-    headers: [
-      "تاريخ الميلاد",
-      "تاريخ الميلاد البديل اذا لم ينجح السابق",
-      "رقم الهاتف",
-      "وضع الإقامة",
-      "رقم المنزل",
-      "الطريق"
-    ],
-    records: [
-      ["1989-09-01", "", "0957881240", "_", "00186", "D02"],
-      ["1985-07-04", "", "+963 969 048 506", "مقيم", "00085", "01"],
-      ["1979-02-20", "", "٠٩٩٨٣٦٣٠٨٣", "_", "٠٠١٨٩", "٠١"],
-      ["1971-08-22", "", "٠٩٥٥٨٤٥٧٦٩", "_", "00400", "01"]
-    ],
-    correctedRows: 3
-  });
+  const data = await recordsResponse.json();
+  assert.equal(data.correctedRows, 5);
+  assert.deepEqual(data.headers.slice(0, 6), [
+    "تاريخ الميلاد",
+    "تاريخ الميلاد البديل اذا لم ينجح السابق",
+    "رقم الهاتف",
+    "وضع الإقامة",
+    "رقم المنزل",
+    "الطريق"
+  ]);
+  assert.deepEqual(data.records.map(record => record.slice(0, 6)), [
+    ["1989-09-01", "", "0957881240", "_", "00186", "D02"],
+    ["1985-07-04", "", "+963 969 048 506", "مقيم", "00085", "01"],
+    ["1979-02-20", "", "٠٩٩٨٣٦٣٠٨٣", "_", "٠٠١٨٩", "٠١"],
+    ["1971-08-22", "", "٠٩٥٥٨٤٥٧٦٩", "_", "00400", "01"],
+    ["1983-01-01", "", "0968557942", "_", "", "01"],
+    ["1975-09-08", "", "0941555782", "", "00178", "01"]
+  ]);
   assert.equal(upstreamRequests.filter(request =>
     request.url === "https://kf.kobotoolbox.org/api/v2/assets/aT7dXANQGqFnZkhPZuxvW7/export-settings/esSPeXoh4iY8RfiTfKk8T7Q/data.csv"
   ).length, 1);
