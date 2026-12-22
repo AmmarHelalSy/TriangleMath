@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+import { test } from "node:test";
+
+const pageUrl = new URL("../public/staff-north-west.html", import.meta.url);
+const html = await readFile(pageUrl, "utf8");
+const pageScript = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const martyrHtml = await readFile(
+  new URL("../../../TriangleMath/martyrApp.html", import.meta.url),
+  "utf8"
+);
+
+class FakeElement {
+  constructor() {
+    this.children = [];
+    this.listeners = {};
+    this.dataset = {};
+    this.value = "";
+    this.textContent = "";
+    this.hidden = false;
+    this.disabled = false;
+  }
+
+  addEventListener(eventName, listener) {
+    this.listeners[eventName] = listener;
+  }
+
+  appendChild(child) {
+    if (child.isFragment) {
+      this.children.push(...child.children);
+    } else {
+      this.children.push(child);
+    }
+    return child;
+  }
+
+  add(child) {
+    this.appendChild(child);
+  }
+
+  replaceChildren(...children) {
+    this.children = [];
+    children.forEach(child => this.appendChild(child));
+  }
+}
+
+function createPage(data) {
+  const elements = new Map();
+  const ids = [
+    "search",
+    "firstNameFilter",
+    "lastNameFilter",
+    "fatherNameFilter",
+    "grandfatherNameFilter",
+    "sectorFilter",
+    "pageSize",
+    "message",
+    "results",
+    "headings",
+    "records",
+    "count",
+    "pageInfo",
+    "paginationStatus",
+    "previous",
+    "next",
+    "reload"
+  ];
+  ids.forEach(id => elements.set(id, new FakeElement()));
+  elements.get("pageSize").value = "25";
+
+  const document = {
+    getElementById: id => elements.get(id),
+    createElement: () => new FakeElement(),
+    createDocumentFragment: () => Object.assign(new FakeElement(), { isFragment: true })
+  };
+  class FakeOption extends FakeElement {
+    constructor(label, value) {
+      super();
+      this.textContent = label;
+      this.value = value;
+    }
+  }
+  const context = {
+    document,
+    Option: FakeOption,
+    fetch: async () => ({
+      status: 200,
+      ok: true,
+      headers: { get: () => "application/json; charset=utf-8" },
+      json: async () => data
+    }),
+    window: { location: { assign: () => assert.fail("Unexpected sign-in redirect.") } },
+    console: { error: (...args) => assert.fail(args.join(" ")) }
+  };
+
+  new vm.Script(pageScript).runInNewContext(context);
+  return elements;
+}
+
+function visibleNames(elements) {
+  return elements.get("records").children.map(row => row.children[0].textContent);
+}
+
+test("north-west directory filters by name fields and sector, and sorts Arabic names", async () => {
+  const elements = createPage({
+    headers: ["الاسم", "الكنية", "اسم الأب", "اسم الجد", "القطاع", "ملاحظات"],
+    records: [
+      ["زاهر", "الأسد", "علي", "خالد", "القطاع الغربي", "ملاحظة"],
+      ["أحمد", "العزو", "محمد", "علي", "الخالدية", "ملاحظة"],
+      ["فاطمة", "العزو", "عبد السلام", "زيد", "الخالدية", "ملاحظة"],
+      ["أحمد", "العزو", "عبد السلام", "زيد", "القطاع الغربي", "ملاحظة"]
+    ],
+    correctedRows: 0
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.deepEqual(visibleNames(elements), ["أحمد", "أحمد", "زاهر", "فاطمة"]);
+  assert.deepEqual(
+    elements.get("sectorFilter").children.map(option => option.value),
+    ["", "الخالدية", "القطاع الغربي"]
+  );
+
+  elements.get("firstNameFilter").value = "أحمد";
+  elements.get("firstNameFilter").listeners.input();
+  elements.get("lastNameFilter").value = "العزو";
+  elements.get("lastNameFilter").listeners.input();
+  elements.get("fatherNameFilter").value = "عبد السلام";
+  elements.get("fatherNameFilter").listeners.input();
+  elements.get("grandfatherNameFilter").value = "زيد";
+  elements.get("grandfatherNameFilter").listeners.input();
+  elements.get("sectorFilter").value = "القطاع الغربي";
+  elements.get("sectorFilter").listeners.change();
+
+  assert.deepEqual(visibleNames(elements), ["أحمد"]);
+});
+
+test("small-screen CSS keeps each result as one horizontally scrollable table row", () => {
+  const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.match(style, /@media\s*\(max-width:\s*700px\)[\s\S]*?\.table-wrap\s*\{[^}]*overflow:\s*auto/);
+  assert.doesNotMatch(style, /tbody\s+tr\s*\{[^}]*display:\s*block/);
+  assert.doesNotMatch(style, /td\s*\{[^}]*display:\s*grid/);
+
+  const martyrStyle = martyrHtml.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.match(martyrStyle, /\.table-wrap\s*\{[^}]*max-height:\s*72vh;\s*overflow:\s*auto/);
+  assert.doesNotMatch(martyrStyle, /tbody\s+tr\s*\{[^}]*display:\s*block/);
+  assert.doesNotMatch(martyrStyle, /tbody\s+tr\s+td\s*\{[^}]*display:\s*grid/);
+});

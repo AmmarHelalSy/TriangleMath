@@ -36,7 +36,7 @@
         .subtitle { margin: 0; color: #64748b; line-height: 1.6; }
         .filters {
             display: grid;
-            grid-template-columns: minmax(200px, 1fr) 150px auto;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
             gap: 12px;
             align-items: end;
             margin: 22px 0 12px;
@@ -134,38 +134,9 @@
             .toolbar { align-items: flex-start; }
             .filters { grid-template-columns: 1fr; }
             .filters button { width: 100%; }
-            .table-wrap { max-height: none; overflow: visible; border: 0; }
-            table { width: 100%; min-width: 0; border-spacing: 0 10px; }
-            thead {
-                position: absolute;
-                width: 1px;
-                height: 1px;
-                overflow: hidden;
-                clip: rect(0 0 0 0);
-                clip-path: inset(50%);
-            }
-            tbody tr {
-                display: block;
-                margin-bottom: 10px;
-                overflow: hidden;
-                border: 1px solid #dbe4f0;
-                border-radius: 10px;
-                background: white;
-            }
-            tbody tr:nth-child(even) { background: white; }
-            td {
-                display: grid;
-                grid-template-columns: minmax(105px, 35%) 1fr;
-                gap: 10px;
-                max-width: none;
-                padding: 10px 12px;
-            }
-            td::before {
-                content: attr(data-label);
-                color: #64748b;
-                font-size: 12px;
-                font-weight: bold;
-            }
+            .table-wrap { max-height: 72vh; overflow: auto; }
+            table { width: max-content; min-width: 100%; }
+            th, td { max-width: none; white-space: nowrap; overflow-wrap: normal; }
             .pagination { flex-wrap: wrap; }
         }
     </style>
@@ -179,12 +150,34 @@
         </form>
     </div>
     <h1>دليل سجلات القطاع الشمالي الغربي</h1>
-    <p class="subtitle">كل صف مع جميع الأعمدة والقيم. تُعاد محاذاة السجلات القديمة عند اكتشاف غياب حقل تاريخ الميلاد البديل. الوصول مخصص للموظفين المخولين.</p>
+    <p class="subtitle">كل صف مع جميع الأعمدة والقيم. تُرتّب النتائج حسب الاسم، ثم الكنية، ثم اسم الأب، ثم اسم الجد. تُعاد محاذاة السجلات القديمة عند اكتشاف غياب حقل تاريخ الميلاد البديل. الوصول مخصص للموظفين المخولين.</p>
 
     <div class="filters">
         <div>
             <label for="search">البحث في جميع المعلومات</label>
             <input id="search" type="search" autocomplete="off" placeholder="اكتب للبحث في كل الحقول" disabled>
+        </div>
+        <div>
+            <label for="firstNameFilter">الاسم الأول</label>
+            <input id="firstNameFilter" type="search" autocomplete="off" placeholder="تصفية حسب الاسم الأول" disabled>
+        </div>
+        <div>
+            <label for="lastNameFilter">الكنية</label>
+            <input id="lastNameFilter" type="search" autocomplete="off" placeholder="تصفية حسب الكنية" disabled>
+        </div>
+        <div>
+            <label for="fatherNameFilter">اسم الأب</label>
+            <input id="fatherNameFilter" type="search" autocomplete="off" placeholder="تصفية حسب اسم الأب" disabled>
+        </div>
+        <div>
+            <label for="grandfatherNameFilter">اسم الجد</label>
+            <input id="grandfatherNameFilter" type="search" autocomplete="off" placeholder="تصفية حسب اسم الجد" disabled>
+        </div>
+        <div>
+            <label for="sectorFilter">القطاع</label>
+            <select id="sectorFilter" disabled>
+                <option value="">كل القطاعات</option>
+            </select>
         </div>
         <div>
             <label for="pageSize">السجلات في الصفحة</label>
@@ -219,7 +212,13 @@
 <script>
     const API_URL = "/staff/api/north-west/records";
     const numberFormatter = new Intl.NumberFormat("ar");
+    const collator = new Intl.Collator("ar", { sensitivity: "base", numeric: true });
     const searchInput = document.getElementById("search");
+    const firstNameFilter = document.getElementById("firstNameFilter");
+    const lastNameFilter = document.getElementById("lastNameFilter");
+    const fatherNameFilter = document.getElementById("fatherNameFilter");
+    const grandfatherNameFilter = document.getElementById("grandfatherNameFilter");
+    const sectorFilter = document.getElementById("sectorFilter");
     const pageSizeSelect = document.getElementById("pageSize");
     const message = document.getElementById("message");
     const results = document.getElementById("results");
@@ -234,6 +233,8 @@
     let headers = [];
     let records = [];
     let correctedRows = 0;
+    let fieldIndexes = {};
+    let sortIndexes = [];
     let page = 1;
 
     function normalize(value) {
@@ -244,12 +245,75 @@
             .trim();
     }
 
+    function findHeaderIndex(aliases) {
+        const normalizedAliases = aliases.map(normalize);
+        for (const alias of normalizedAliases) {
+            const index = headers.findIndex(header => {
+                const normalizedHeader = normalize(header);
+                return normalizedHeader === alias ||
+                    normalizedHeader.endsWith("/" + alias) ||
+                    normalizedHeader.endsWith("." + alias);
+            });
+            if (index >= 0) return index;
+        }
+        return -1;
+    }
+
+    function configureFields() {
+        fieldIndexes = {
+            fullName: findHeaderIndex(["الاسم الكامل", "الاسم"]),
+            firstName: findHeaderIndex(["الاسم الأول", "الاسم"]),
+            lastName: findHeaderIndex(["الكنية", "اللقب"]),
+            fatherName: findHeaderIndex(["اسم الأب"]),
+            grandfatherName: findHeaderIndex(["اسم الجد"]),
+            sector: findHeaderIndex(["القطاع"])
+        };
+        sortIndexes = [
+            fieldIndexes.fullName,
+            fieldIndexes.lastName,
+            fieldIndexes.fatherName,
+            fieldIndexes.grandfatherName
+        ].filter((index, position, indexes) =>
+            index >= 0 && indexes.indexOf(index) === position
+        );
+        if (fieldIndexes.fullName < 0 && fieldIndexes.firstName >= 0) {
+            sortIndexes.unshift(fieldIndexes.firstName);
+        }
+    }
+
+    function compareRecords(left, right) {
+        for (const index of sortIndexes) {
+            const comparison = collator.compare(left[index] || "", right[index] || "");
+            if (comparison !== 0) return comparison;
+        }
+        return 0;
+    }
+
     function filteredRecords() {
         const query = normalize(searchInput.value);
-        if (!query) return records;
-        return records.filter(record =>
-            record.some(value => normalize(value).includes(query))
-        );
+        const firstNameQuery = normalize(firstNameFilter.value);
+        const lastNameQuery = normalize(lastNameFilter.value);
+        const fatherNameQuery = normalize(fatherNameFilter.value);
+        const grandfatherNameQuery = normalize(grandfatherNameFilter.value);
+        const selectedSector = sectorFilter.value;
+
+        return records
+            .filter(record => !query || normalize(record.join(" ")).includes(query))
+            .filter(record => !firstNameQuery ||
+                (fieldIndexes.firstName >= 0 &&
+                    normalize(record[fieldIndexes.firstName] || "").includes(firstNameQuery)))
+            .filter(record => !lastNameQuery ||
+                (fieldIndexes.lastName >= 0 &&
+                    normalize(record[fieldIndexes.lastName] || "").includes(lastNameQuery)))
+            .filter(record => !fatherNameQuery ||
+                (fieldIndexes.fatherName >= 0 &&
+                    normalize(record[fieldIndexes.fatherName] || "").includes(fatherNameQuery)))
+            .filter(record => !grandfatherNameQuery ||
+                (fieldIndexes.grandfatherName >= 0 &&
+                    normalize(record[fieldIndexes.grandfatherName] || "").includes(grandfatherNameQuery)))
+            .filter(record => !selectedSector ||
+                (fieldIndexes.sector >= 0 && record[fieldIndexes.sector] === selectedSector))
+            .sort(compareRecords);
     }
 
     function render() {
@@ -301,6 +365,13 @@
 
     async function loadRecords() {
         reloadButton.disabled = true;
+        searchInput.disabled = true;
+        firstNameFilter.disabled = true;
+        lastNameFilter.disabled = true;
+        fatherNameFilter.disabled = true;
+        grandfatherNameFilter.disabled = true;
+        sectorFilter.disabled = true;
+        pageSizeSelect.disabled = true;
         message.className = "message";
         message.textContent = "جارٍ تحميل السجلات…";
         message.hidden = false;
@@ -336,7 +407,23 @@
             headers = data.headers;
             records = data.records;
             correctedRows = data.correctedRows;
+            configureFields();
+
+            sectorFilter.replaceChildren(new Option("كل القطاعات", ""));
+            if (fieldIndexes.sector >= 0) {
+                const sectors = Array.from(new Set(records
+                    .map(record => record[fieldIndexes.sector] || "")
+                    .filter(Boolean)))
+                    .sort((left, right) => collator.compare(left, right));
+                sectors.forEach(sector => sectorFilter.add(new Option(sector, sector)));
+            }
+
             searchInput.disabled = false;
+            firstNameFilter.disabled = fieldIndexes.firstName < 0;
+            lastNameFilter.disabled = fieldIndexes.lastName < 0;
+            fatherNameFilter.disabled = fieldIndexes.fatherName < 0;
+            grandfatherNameFilter.disabled = fieldIndexes.grandfatherName < 0;
+            sectorFilter.disabled = fieldIndexes.sector < 0;
             pageSizeSelect.disabled = false;
             results.hidden = false;
             page = 1;
@@ -350,10 +437,19 @@
         }
     }
 
-    searchInput.addEventListener("input", () => {
+    function resetPageAndRender() {
         page = 1;
         render();
-    });
+    }
+
+    [
+        searchInput,
+        firstNameFilter,
+        lastNameFilter,
+        fatherNameFilter,
+        grandfatherNameFilter
+    ].forEach(input => input.addEventListener("input", resetPageAndRender));
+    sectorFilter.addEventListener("change", resetPageAndRender);
     pageSizeSelect.addEventListener("change", () => {
         page = 1;
         render();
