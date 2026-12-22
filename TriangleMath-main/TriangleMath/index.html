@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+
+    <title>Mathe Spiele</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px #0002;
+            width: 520px;
+            max-width: 100%;
+        }
+
+        h1 {
+            margin: 0 0 6px;
+            text-align: center;
+            color: #1e293b;
+        }
+
+        .subtitle {
+            margin: 0 0 24px;
+            text-align: center;
+            color: #64748b;
+        }
+
+        .games {
+            display: grid;
+            gap: 14px;
+        }
+
+        .game {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 16px;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            text-decoration: none;
+            color: inherit;
+            background: white;
+        }
+
+        .game:hover,
+        .game:focus-visible {
+            border-color: #2563eb;
+            background: #f8fbff;
+            outline: none;
+        }
+
+        .thumb {
+            flex: none;
+            width: 84px;
+            height: 84px;
+            border-radius: 10px;
+            background: #dbeafe;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .thumb svg {
+            width: 64px;
+            height: 64px;
+        }
+
+        .info h2 {
+            margin: 0 0 4px;
+            font-size: 19px;
+            color: #1e293b;
+        }
+
+        .info p {
+            margin: 0 0 8px;
+            font-size: 14px;
+            line-height: 1.4;
+            color: #475569;
+        }
+
+        .count {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 20px;
+            background: #2563eb;
+            color: white;
+            font-size: 12px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Mathe Spiele</h1>
+    <p class="subtitle">Choose a game to play</p>
+
+    <div class="games">
+
+        <a class="game" href="./triangle.html">
+            <div class="thumb">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <polygon points="32,6 6,56 58,56" fill="#ffffff"
+                             stroke="#2563eb" stroke-width="4"
+                             stroke-linejoin="round"/>
+                    <text x="32" y="36" text-anchor="middle" font-size="12"
+                          font-weight="bold" fill="#2563eb"
+                          font-family="Arial, sans-serif">12</text>
+                    <text x="21" y="50" text-anchor="middle" font-size="10"
+                          font-weight="bold" fill="#2563eb"
+                          font-family="Arial, sans-serif">6</text>
+                    <text x="43" y="50" text-anchor="middle" font-size="10"
+                          font-weight="bold" fill="#2563eb"
+                          font-family="Arial, sans-serif">?</text>
+                </svg>
+            </div>
+            <div class="info">
+                <h2>TriangleMath</h2>
+                <p>Find the missing multiplication results on the triangle sides.</p>
+                <span class="count">20 questions</span>
+            </div>
+        </a>
+
+        <a class="game" href="./malaufgaben.html">
+            <div class="thumb">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <rect x="8" y="6" width="48" height="52" rx="5"
+                          fill="#ffffff" stroke="#2563eb" stroke-width="4"/>
+                    <text x="32" y="25" text-anchor="middle" font-size="13"
+                          font-weight="bold" fill="#2563eb"
+                          font-family="Arial, sans-serif">7 &#215; 8</text>
+                    <line x1="18" y1="32" x2="46" y2="32"
+                          stroke="#2563eb" stroke-width="3"
+                          stroke-linecap="round"/>
+                    <text x="32" y="50" text-anchor="middle" font-size="13"
+                          font-weight="bold" fill="#2563eb"
+                          font-family="Arial, sans-serif">56</text>
+                </svg>
+            </div>
+            <div class="info">
+                <h2>100 Malaufgaben</h2>
+                <p>Solve 100 multiplication exercises.</p>
+                <span class="count">100 questions</span>
+            </div>
+        </a>
+
+        <a class="game" href="./arithmetic.html?mode=addition">
+            <div class="thumb">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="32" cy="32" r="26" fill="#ffffff"
+                            stroke="#2563eb" stroke-width="4"/>
+                    <text x="32" y="43" text-anchor="middle" font-size="38"
+                          font-weight="bold" fill="#2563eb"
+                          font-family="Arial, sans-serif">+</text>
+                </svg>
+            </div>
+            <div class="info">
+                <h2>Addition</h2>
+                <p>Solve 100 addition exercises.</p>
+                <span class="count">100 questions</span>
+            </div>
+        </a>
+
+        <a class="game" href="./arithmetic.html?mode=subtraction">
+            <div class="thumb">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="32" cy="32" r="26" fill="#ffffff"
+                            stroke="#2563eb" stroke-width="4"/>
+                    <text x="32" y="43" text-anchor="middle" font-size="38"
+                          font-weight="bold" fill="#2563eb"
+                          font-family="Arial, sans-serif">&#8722;</text>
+                </svg>
+            </div>
+            <div class="info">
+                <h2>Subtraction</h2>
+                <p>Solve 100 subtraction exercises with positive answers.</p>
+                <span class="count">100 questions</span>
+            </div>
+        </a>
+
+        <a class="game" href="./arithmetic.html?mode=division">
+            <div class="thumb">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="32" cy="32" r="26" fill="#ffffff"
+                            stroke="#2563eb" stroke-width="4"/>
+                    <text x="32" y="43" text-anchor="middle" font-size="36"
+                          font-weight="bold" fill="#2563eb"
+                          font-family="Arial, sans-serif">&#247;</text>
+                </svg>
+            </div>
+            <div class="info">
+                <h2>Division</h2>
+                <p>Solve 100 division exercises with exact answers.</p>
+                <span class="count">100 questions</span>
+            </div>
+        </a>
+
+        <a class="game" href="./martyrApp.html">
+            <div class="thumb">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <rect x="10" y="8" width="44" height="48" rx="6"
+                          fill="#ffffff" stroke="#2563eb" stroke-width="4"/>
+                    <circle cx="23" cy="24" r="6" fill="#bfdbfe"/>
+                    <path d="M14 43c1-7 5-10 9-10s8 3 9 10" fill="#bfdbfe"/>
+                    <line x1="37" y1="21" x2="48" y2="21"
+                          stroke="#2563eb" stroke-width="3" stroke-linecap="round"/>
+                    <line x1="37" y1="30" x2="48" y2="30"
+                          stroke="#2563eb" stroke-width="3" stroke-linecap="round"/>
+                    <line x1="14" y1="49" x2="48" y2="49"
+                          stroke="#2563eb" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+            </div>
+            <div class="info">
+                <h2>martyrApp</h2>
+                <p>Browse and filter the names directory.</p>
+                <span class="count">Search and filters</span>
+            </div>
+        </a>
+
+    </div>
+
+</div>
+
+<script>
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker
+                .register("./service-worker.js")
+                .then(registration => {
+                    console.log("Service Worker registered:", registration.scope);
+                })
+                .catch(error => {
+                    console.error("Service Worker registration failed:", error);
+                });
+        });
+    }
+</script>
+</body>
+</html>
