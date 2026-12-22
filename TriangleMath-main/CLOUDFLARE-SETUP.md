@@ -1,6 +1,8 @@
 # KoboToolbox Cloudflare Worker proxy
 
-This project contains a small Cloudflare Worker that fetches the configured KoboToolbox CSV server-side and returns it to `martyrApp.html`. The browser no longer requests KoboToolbox directly.
+This project contains a Cloudflare Worker that fetches KoboToolbox exports server-side. The browser no longer requests KoboToolbox directly.
+
+The Worker keeps the existing `/` CSV endpoint for `martyrApp.html` and provides `/statistics/north-west` for aggregate north-west sector statistics. The statistics endpoint returns counts only, never raw survey records or personal fields.
 
 ## 1. Deploy the Worker
 
@@ -19,7 +21,7 @@ This project contains a small Cloudflare Worker that fetches the configured Kobo
 
 ## 2. Configure the GitHub Pages app
 
-Open `TriangleMath/martyrApp.html` and replace:
+`TriangleMath/martyrApp.html` uses the Worker root URL. The north-west sector page uses the `/statistics/north-west` route on the same Worker.
 
 ```js
 const DATA_URL = "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev/";
@@ -31,7 +33,7 @@ The Worker is configured for the origin `https://ammarhelalsy.github.io`. CORS o
 
 ## 3. KoboToolbox authentication
 
-If the Kobo asset/export is private, add a token as a Worker secret:
+If either Kobo export returns HTTP 404 or 401, add a token as a Worker secret:
 
 ```bash
 cd cloudflare-worker
@@ -40,7 +42,7 @@ wrangler secret put KOBO_TOKEN
 
 Paste the KoboToolbox API token when prompted. The token stays on Cloudflare and is never sent to the browser or committed to GitHub.
 
-If the CSV export is intentionally public and works without authentication, you can leave `KOBO_TOKEN` unset.
+The same token is used for both exports. If both exports are public and work without authentication, you can leave `KOBO_TOKEN` unset.
 
 ## 4. Important privacy setting — choose before publishing
 

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>إحصاء القطاع الشمالي الغربي | بلدية الدار الكبيرة</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: Tahoma, Arial, sans-serif;
+            background: #f3f5f9;
+            margin: 0;
+            padding: 20px;
+            color: #1e293b;
+        }
+        .container {
+            width: 1100px;
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 30px;
+            border-radius: 15px;
+            background: white;
+            box-shadow: 0 4px 15px #0002;
+        }
+        .back {
+            display: inline-block;
+            margin-bottom: 16px;
+            color: #2563eb;
+            font-weight: bold;
+            text-decoration: none;
+        }
+        .back:hover, .back:focus-visible { text-decoration: underline; }
+        h1 { margin: 0 0 8px; text-align: center; }
+        .subtitle { margin: 0 0 20px; color: #64748b; text-align: center; }
+        .status {
+            padding: 14px;
+            border-radius: 8px;
+            background: #eff6ff;
+            color: #1e40af;
+            line-height: 1.5;
+        }
+        .status.error { background: #fef2f2; color: #991b1b; }
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 14px;
+            margin: 20px 0;
+        }
+        .summary-card, .breakdown {
+            padding: 18px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+        }
+        .summary-card h2 {
+            margin: 0 0 8px;
+            color: #475569;
+            font-size: 16px;
+        }
+        .summary-card p {
+            margin: 0;
+            color: #1d4ed8;
+            font-size: 28px;
+            font-weight: bold;
+        }
+        .breakdowns {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 14px;
+        }
+        .breakdown h2 { margin: 0 0 14px; font-size: 18px; }
+        .breakdown-empty { margin: 0; color: #64748b; }
+        .item {
+            display: grid;
+            grid-template-columns: minmax(90px, 1fr) minmax(70px, 2fr) auto;
+            align-items: center;
+            gap: 10px;
+            margin-top: 12px;
+        }
+        .item-label { overflow-wrap: anywhere; }
+        .bar-track {
+            height: 12px;
+            overflow: hidden;
+            border-radius: 999px;
+            background: #e2e8f0;
+        }
+        .bar {
+            height: 100%;
+            border-radius: inherit;
+            background: #2563eb;
+        }
+        .item-count { min-width: 44px; text-align: left; font-weight: bold; }
+        @media (max-width: 650px) {
+            body { padding: 8px; }
+            .container { padding: 18px 12px; }
+            .breakdowns { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<main class="container">
+    <a class="back" href="./statistics.html">العودة إلى الإحصاء</a>
+    <h1>إحصاء القطاع الشمالي الغربي</h1>
+    <p class="subtitle">بلدية الدار الكبيرة. تعرض الصفحة إحصاءات مجمّعة فقط؛ تفاصيل الفئات بحسب السجلات وإجمالي الأفراد هو مجموع أفراد الأسر.</p>
+    <p id="status" class="status" role="status" aria-live="polite">جارٍ تحميل الإحصاءات…</p>
+    <section id="summary" class="summary" aria-label="ملخص الإحصاءات" hidden></section>
+    <section id="breakdowns" class="breakdowns" aria-label="تفاصيل الإحصاءات"></section>
+</main>
+<script>
+    const DATA_URL = "https://triangle-math-kobo-proxy.helal-deutschland-1c1.workers.dev/statistics/north-west";
+    const numberFormatter = new Intl.NumberFormat("ar");
+    const statusElement = document.getElementById("status");
+    const summaryElement = document.getElementById("summary");
+    const breakdownsElement = document.getElementById("breakdowns");
+
+    function createSummaryCard(title, value) {
+        const card = document.createElement("article");
+        card.className = "summary-card";
+        const heading = document.createElement("h2");
+        heading.textContent = title;
+        const count = document.createElement("p");
+        count.textContent = numberFormatter.format(value);
+        card.append(heading, count);
+        return card;
+    }
+
+    function createBreakdown(breakdown) {
+        const section = document.createElement("section");
+        section.className = "breakdown";
+        const heading = document.createElement("h2");
+        heading.textContent = breakdown.title;
+        section.appendChild(heading);
+
+        if (breakdown.items.length === 0) {
+            const emptyMessage = document.createElement("p");
+            emptyMessage.className = "breakdown-empty";
+            emptyMessage.textContent = "لا توجد بيانات متاحة.";
+            section.appendChild(emptyMessage);
+            return section;
+        }
+
+        breakdown.items.forEach(item => {
+            const row = document.createElement("div");
+            row.className = "item";
+            const label = document.createElement("span");
+            label.className = "item-label";
+            label.textContent = item.label;
+            const track = document.createElement("div");
+            track.className = "bar-track";
+            track.setAttribute("role", "meter");
+            track.setAttribute("aria-label", item.label);
+            track.setAttribute("aria-valuemin", "0");
+            track.setAttribute("aria-valuemax", String(breakdown.responses));
+            track.setAttribute("aria-valuenow", String(item.count));
+            const bar = document.createElement("div");
+            bar.className = "bar";
+            bar.style.width = (item.count / breakdown.responses * 100) + "%";
+            track.appendChild(bar);
+            const count = document.createElement("span");
+            count.className = "item-count";
+            count.textContent = numberFormatter.format(item.count);
+            row.append(label, track, count);
+            section.appendChild(row);
+        });
+        return section;
+    }
+
+    function renderStatistics(statistics) {
+        if (!Number.isSafeInteger(statistics.households) || statistics.households < 0 ||
+            !Number.isFinite(statistics.individuals) || statistics.individuals < 0 ||
+            !Array.isArray(statistics.breakdowns)) {
+            throw new Error("استجابة الإحصاءات غير صالحة.");
+        }
+
+        summaryElement.replaceChildren(
+            createSummaryCard("عدد الأسر", statistics.households),
+            createSummaryCard("إجمالي الأفراد", statistics.individuals)
+        );
+        summaryElement.hidden = false;
+        breakdownsElement.replaceChildren(
+            ...statistics.breakdowns.map(createBreakdown)
+        );
+        statusElement.textContent = "تم تحميل الإحصاءات.";
+    }
+
+    async function loadStatistics() {
+        statusElement.className = "status";
+        try {
+            const response = await fetch(DATA_URL, {
+                headers: { "Accept": "application/json" },
+                cache: "no-store"
+            });
+            if (!response.ok) {
+                throw new Error("أعاد خادم الإحصاء رمز HTTP " + response.status + ".");
+            }
+            renderStatistics(await response.json());
+        } catch (error) {
+            console.error("Could not load sector statistics:", error);
+            statusElement.className = "status error";
+            statusElement.textContent = "تعذّر تحميل الإحصاءات. تحقّق من إعداد مصدر البيانات في Cloudflare.";
+            if (error && error.message) {
+                const details = document.createElement("span");
+                details.textContent = " " + error.message;
+                statusElement.appendChild(details);
+            }
+        }
+    }
+
+    loadStatistics();
+</script>
+<script>
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("./service-worker.js")
+                .catch(error => console.error("Service Worker registration failed:", error));
+        });
+    }
+</script>
+</body>
+</html>
