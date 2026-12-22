@@ -6,8 +6,12 @@ This project contains a Cloudflare Worker that fetches KoboToolbox exports serve
 
 - `/` returns the existing martyr-directory CSV to `martyrApp.html`.
 - `/statistics/north-west` returns aggregate statistics for the north-west sector. It does not return names, IDs, phone numbers, addresses, notes, or raw CSV rows.
+- `/staff/north-west` serves the north-west record directory after staff sign-in.
+- `/staff/api/north-west/records` returns all CSV columns and records only to an authenticated, allowlisted staff account.
+- `/auth/login`, `/auth/callback`, and `/auth/logout` provide Google sign-in and session management.
 
 The export routes are explicitly allowlisted in `index.js`; the Worker is not an arbitrary URL proxy.
+The staff page is served by this Worker, not GitHub Pages, so the page and its authenticated data endpoint share the same origin. Staff records are never added to the public service-worker cache.
 
 ## 1. Deploy the Worker
 
@@ -49,16 +53,40 @@ Paste the KoboToolbox API token when prompted. The token stays on Cloudflare and
 
 The same secret is used for both exports. If both exports are public and work without authentication, leave `KOBO_TOKEN` unset.
 
-## 4. Important privacy setting — choose before publishing
+## 4. Configure staff sign-in
 
-**CORS is not access control.** A person can call a public Worker outside a browser or spoof an `Origin` header. If the martyr CSV contains personal or otherwise non-public information, protect the Worker with **Cloudflare Access** (create a self-hosted application for the Worker hostname and allow only the intended users) before sharing or relying on it. The statistics route only exposes aggregate totals and categorical counts. CORS is not access control.
+The full north-west export is restricted to Google accounts explicitly listed in `ALLOWED_STAFF_EMAILS`. Until all settings are present and valid, the staff page and data endpoint fail closed.
 
-If the directory is intentionally public, you can leave the Worker publicly reachable, understanding that anyone who knows the Worker URL can retrieve the CSV. Do not treat the CORS allowlist as a privacy barrier.
+1. In Google Cloud Console, create an OAuth client ID for a **Web application**. Add this exact authorized redirect URI:
+   `https://triangle-math-kobo-proxy.helal-deutschland-1c1.workers.dev/auth/callback`
+2. From this folder, add the OAuth client ID and secret, a random session secret (at least 32 bytes), and the comma-separated staff email allowlist as Worker secrets:
+   ```bash
+   wrangler secret put GOOGLE_CLIENT_ID
+   wrangler secret put GOOGLE_CLIENT_SECRET
+   wrangler secret put SESSION_SECRET
+   wrangler secret put ALLOWED_STAFF_EMAILS
+   ```
+   Wrangler prompts for each value. Generate a session secret locally, for example with Node.js:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   ```
+   Never paste these values into chat or commit them. The allowlist must contain only staff accounts that are authorized to see the records.
+3. If Kobo requires authentication, configure `KOBO_TOKEN` as described above.
+4. Deploy the Worker:
+   ```bash
+   wrangler deploy
+   ```
+5. Add the same redirect URI to the Google OAuth client if the Worker hostname changes. Update `GOOGLE_REDIRECT_URI` in `wrangler.toml` to match.
+
+The staff directory uses a short-lived, signed, HttpOnly session cookie, validates Google email verification, and checks the allowlist on every request. Responses containing records are marked `no-store`; the public GitHub Pages site only links to the protected Worker page.
+
+**CORS is not access control.** The existing martyr CSV route remains public to anyone who knows its Worker URL; its CORS setting is not an authorization barrier. The statistics route only exposes aggregate totals and categorical counts.
 
 ## 5. Verify
 
 - Open the GitHub Pages `martyrApp.html` page and the north-west sector statistics page.
-- Check that the directory loads and the search/place filters work.
+- Follow the staff-directory link and verify that an allowlisted Google account can sign in and view records, while a non-allowlisted account cannot.
+- Check that the martyr directory search/place filters work and the staff directory search/pagination work.
 - Use the Reload data button to verify a fresh request.
 - If the Worker reports HTTP 502, check that the Kobo export URL is valid and, for a private asset, that `KOBO_TOKEN` is correct.
 - If the browser reports a CORS error, verify `ALLOWED_ORIGIN` exactly matches the deployed website origin (scheme + hostname + optional port; no path).

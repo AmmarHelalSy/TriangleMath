@@ -5,3 +5,9 @@ compatibility_date = "2026-12-22"
 [vars]
 # GitHub Pages site origin. The path (/TriangleMath/) is intentionally omitted.
 ALLOWED_ORIGIN = "https://ammarhelalsy.github.io"
+GOOGLE_REDIRECT_URI = "https://triangle-math-kobo-proxy.helal-deutschland-1c1.workers.dev/auth/callback"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true

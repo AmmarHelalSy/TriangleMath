@@ -9,6 +9,15 @@ const EXPORTS = {
   }
 };
 
+const STAFF_PAGE_PATH = "/staff/north-west";
+const STAFF_RECORDS_PATH = "/staff/api/north-west/records";
+const GOOGLE_CALLBACK_PATH = "/auth/callback";
+const STAFF_SESSION_COOKIE = "triangle_math_staff_session";
+const OAUTH_STATE_COOKIE = "triangle_math_oauth_state";
+const STAFF_SESSION_TTL = 8 * 60 * 60;
+const OAUTH_STATE_TTL = 10 * 60;
+const encoder = new TextEncoder();
+
 const BREAKDOWNS = [
   {
     key: "residenceStatus",
@@ -260,6 +269,407 @@ function summarizeStatistics(csvText) {
   };
 }
 
+function allowedStaffEmails(env) {
+  return String(env.ALLOWED_STAFF_EMAILS || "")
+    .split(/[,\n;]/)
+    .map(email => email.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function authIsConfigured(request, env) {
+  if (!env.GOOGLE_CLIENT_ID ||
+      !env.GOOGLE_CLIENT_SECRET ||
+      !env.SESSION_SECRET ||
+      encoder.encode(env.SESSION_SECRET).length < 32 ||
+      allowedStaffEmails(env).length === 0) {
+    return false;
+  }
+
+  try {
+    const callback = new URL(env.GOOGLE_REDIRECT_URI);
+    const requestUrl = new URL(request.url);
+    return callback.origin === requestUrl.origin &&
+      callback.pathname === GOOGLE_CALLBACK_PATH &&
+      callback.protocol === "https:" &&
+      !callback.search &&
+      !callback.hash;
+  } catch {
+    return false;
+  }
+}
+
+function privateResponse(body, status, extraHeaders = {}) {
+  return new Response(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store, private",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+      "X-Robots-Tag": "noindex, nofollow",
+      ...extraHeaders
+    }
+  });
+}
+
+function privateJson(body, status) {
+  return privateResponse(JSON.stringify(body), status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Vary": "Cookie"
+  });
+}
+
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlDecode(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+function randomBase64Url(byteLength) {
+  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
+  return base64UrlEncode(bytes);
+}
+
+function getCookie(request, name) {
+  const cookieHeader = request.headers.get("Cookie") || "";
+  const prefix = name + "=";
+  const cookie = cookieHeader.split(";").map(value => value.trim())
+    .find(value => value.startsWith(prefix));
+  return cookie ? cookie.slice(prefix.length) : "";
+}
+
+function cookie(name, value, path, maxAge) {
+  return `${name}=${value}; Path=${path}; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
+}
+
+function expiredCookie(name, path) {
+  return `${name}=; Path=${path}; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=Lax`;
+}
+
+async function importHmacKey(secret, usage) {
+  return crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    usage
+  );
+}
+
+async function createSession(email, env) {
+  const payload = base64UrlEncode(encoder.encode(JSON.stringify({
+    email,
+    exp: Math.floor(Date.now() / 1000) + STAFF_SESSION_TTL,
+    nonce: randomBase64Url(16)
+  })));
+  const key = await importHmacKey(env.SESSION_SECRET, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(payload)
+  ));
+  return `${payload}.${base64UrlEncode(signature)}`;
+}
+
+async function authenticatedEmail(request, env) {
+  const token = getCookie(request, STAFF_SESSION_COOKIE);
+  const parts = token.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return "";
+
+  try {
+    const key = await importHmacKey(env.SESSION_SECRET, ["verify"]);
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      base64UrlDecode(parts[1]),
+      encoder.encode(parts[0])
+    );
+    if (!valid) return "";
+
+    const claims = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
+    const email = String(claims.email || "").toLowerCase();
+    if (!Number.isSafeInteger(claims.exp) ||
+        claims.exp <= Math.floor(Date.now() / 1000) ||
+        !allowedStaffEmails(env).includes(email)) {
+      return "";
+    }
+    return email;
+  } catch {
+    return "";
+  }
+}
+
+function redirectResponse(location, cookies = []) {
+  const headers = new Headers({
+    "Location": location,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer"
+  });
+  cookies.forEach(value => headers.append("Set-Cookie", value));
+  return new Response(null, { status: 302, headers });
+}
+
+function loginConfigurationError() {
+  return privateResponse(
+    "Staff sign-in is not configured. Configure the Google OAuth credentials and staff email allowlist.",
+    503,
+    { "Content-Type": "text/plain; charset=utf-8" }
+  );
+}
+
+async function startGoogleLogin(request, env) {
+  if (request.method !== "GET") {
+    return privateResponse("Method not allowed.", 405, { "Allow": "GET" });
+  }
+  if (!authIsConfigured(request, env)) return loginConfigurationError();
+
+  const state = randomBase64Url(32);
+  const verifier = randomBase64Url(32);
+  const challenge = base64UrlEncode(new Uint8Array(
+    await crypto.subtle.digest("SHA-256", encoder.encode(verifier))
+  ));
+  const authorizationUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  authorizationUrl.search = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID,
+    redirect_uri: env.GOOGLE_REDIRECT_URI,
+    response_type: "code",
+    scope: "openid email",
+    state,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    prompt: "select_account"
+  }).toString();
+
+  return redirectResponse(authorizationUrl.toString(), [
+    cookie(OAUTH_STATE_COOKIE, `${state}.${verifier}`, GOOGLE_CALLBACK_PATH, OAUTH_STATE_TTL)
+  ]);
+}
+
+async function getGoogleEmail(code, verifier, env) {
+  let tokenResponse;
+  try {
+    tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: env.GOOGLE_REDIRECT_URI,
+        grant_type: "authorization_code",
+        code_verifier: verifier
+      })
+    });
+  } catch (error) {
+    console.error("Google OAuth token exchange failed.", error);
+    return { status: 502 };
+  }
+  if (!tokenResponse.ok) {
+    console.error("Google OAuth token exchange returned HTTP", tokenResponse.status);
+    return { status: 502 };
+  }
+
+  let token;
+  try {
+    token = await tokenResponse.json();
+  } catch (error) {
+    console.error("Could not parse the Google OAuth token response.", error);
+    return { status: 502 };
+  }
+  if (!token || typeof token.access_token !== "string") {
+    console.error("Google OAuth token response did not contain an access token.");
+    return { status: 502 };
+  }
+
+  let profileResponse;
+  try {
+    profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { "Authorization": `Bearer ${token.access_token}` }
+    });
+  } catch (error) {
+    console.error("Google profile request failed.", error);
+    return { status: 502 };
+  }
+  if (!profileResponse.ok) {
+    console.error("Google profile request returned HTTP", profileResponse.status);
+    return { status: 502 };
+  }
+
+  let profile;
+  try {
+    profile = await profileResponse.json();
+  } catch (error) {
+    console.error("Could not parse the Google profile response.", error);
+    return { status: 502 };
+  }
+  if (!profile ||
+      typeof profile.email !== "string" ||
+      (profile.email_verified !== true && profile.email_verified !== "true")) {
+    return { status: 403 };
+  }
+
+  const email = profile.email.trim().toLowerCase();
+  if (!allowedStaffEmails(env).includes(email)) return { status: 403 };
+  return { email };
+}
+
+async function completeGoogleLogin(request, env, url) {
+  const clearState = expiredCookie(OAUTH_STATE_COOKIE, GOOGLE_CALLBACK_PATH);
+  if (request.method !== "GET") {
+    return privateResponse("Method not allowed.", 405, {
+      "Allow": "GET",
+      "Set-Cookie": clearState
+    });
+  }
+  if (!authIsConfigured(request, env)) {
+    return privateResponse(
+      "Staff sign-in is not configured.",
+      503,
+      {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Set-Cookie": clearState
+      }
+    );
+  }
+  const state = url.searchParams.get("state") || "";
+  const stateCookie = getCookie(request, OAUTH_STATE_COOKIE).split(".");
+  if (stateCookie.length !== 2 ||
+      stateCookie[0] !== state ||
+      !/^[A-Za-z0-9_-]{40,50}$/.test(stateCookie[1])) {
+    return privateResponse("The sign-in request expired or was invalid. Please try again.", 400, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Set-Cookie": clearState
+    });
+  }
+  if (url.searchParams.has("error")) {
+    return privateResponse("Google sign-in was not completed.", 401, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Set-Cookie": clearState
+    });
+  }
+
+  const code = url.searchParams.get("code") || "";
+  if (!code) {
+    return privateResponse("The sign-in response did not include an authorization code.", 400, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Set-Cookie": clearState
+    });
+  }
+
+  const result = await getGoogleEmail(code, stateCookie[1], env);
+  if (!result.email) {
+    const message = result.status === 403
+      ? "This Google account is not authorized to view the directory."
+      : "Google sign-in failed. Please try again later.";
+    return privateResponse(message, result.status, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Set-Cookie": clearState
+    });
+  }
+
+  const session = await createSession(result.email, env);
+  return redirectResponse(STAFF_PAGE_PATH, [
+    clearState,
+    cookie(STAFF_SESSION_COOKIE, session, "/", STAFF_SESSION_TTL)
+  ]);
+}
+
+async function serveStaffPage(request, env) {
+  if (request.method !== "GET") {
+    return privateResponse("Method not allowed.", 405, { "Allow": "GET" });
+  }
+  if (!authIsConfigured(request, env)) return loginConfigurationError();
+  if (!await authenticatedEmail(request, env)) {
+    return redirectResponse("/auth/login");
+  }
+  if (!env.ASSETS) {
+    return privateResponse("The staff directory page is not configured.", 503);
+  }
+
+  const assetUrl = new URL("/staff-north-west.html", request.url);
+  let asset;
+  try {
+    asset = await env.ASSETS.fetch(new Request(assetUrl));
+  } catch (error) {
+    console.error("Could not fetch the staff directory asset.", error);
+    return privateResponse("The staff directory page is unavailable.", 500);
+  }
+  if (!asset.ok) {
+    console.error("Could not load the staff directory asset. HTTP", asset.status);
+    return privateResponse("The staff directory page is unavailable.", 500);
+  }
+  return privateResponse(asset.body, 200, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "Vary": "Cookie"
+  });
+}
+
+async function serveStaffRecords(request, env) {
+  if (request.method !== "GET") {
+    return privateJson({ error: "Method not allowed." }, 405);
+  }
+  if (!authIsConfigured(request, env)) {
+    return privateJson({ error: "Staff sign-in is not configured." }, 503);
+  }
+  if (!await authenticatedEmail(request, env)) {
+    return privateJson({ error: "Sign-in is required." }, 401);
+  }
+
+  const route = EXPORTS["/statistics/north-west"];
+  const headers = { "Accept": "text/csv" };
+  if (env.KOBO_TOKEN) headers.Authorization = `Token ${env.KOBO_TOKEN}`;
+
+  let upstream;
+  try {
+    upstream = await fetch(route.url, {
+      method: "GET",
+      headers,
+      redirect: "follow"
+    });
+  } catch (error) {
+    console.error("Could not reach KoboToolbox for the staff directory.", error);
+    return privateJson({ error: "Could not reach KoboToolbox." }, 502);
+  }
+  if (!upstream.ok) {
+    console.error("KoboToolbox returned HTTP", upstream.status, "for the staff directory.");
+    return privateJson({ error: `KoboToolbox returned HTTP ${upstream.status}.` }, 502);
+  }
+
+  const contentType = upstream.headers.get("Content-Type") || "";
+  if (!contentType.toLowerCase().includes("csv") &&
+      !contentType.toLowerCase().includes("text/plain") &&
+      !contentType.toLowerCase().includes("octet-stream")) {
+    return privateJson({ error: "KoboToolbox did not return a CSV response." }, 502);
+  }
+
+  let rows;
+  try {
+    rows = parseCsv(await upstream.text());
+  } catch (error) {
+    console.error("Could not parse the KoboToolbox staff export.", error);
+    return privateJson({ error: "Could not parse the KoboToolbox export." }, 502);
+  }
+
+  const columnCount = rows.reduce((count, row) => Math.max(count, row.length), 0);
+  const headersInExport = Array.from({ length: columnCount }, (_, index) =>
+    (rows[0][index] || "").trim() || `حقل ${index + 1}`
+  );
+  const records = rows.slice(1).map(row =>
+    Array.from({ length: columnCount }, (_, index) => row[index] || "")
+  );
+
+  return privateJson({ headers: headersInExport, records }, 200);
+}
+
 function corsHeaders(origin, allowedOrigin) {
   return {
     "Access-Control-Allow-Origin": origin === allowedOrigin ? origin : "null",
@@ -285,6 +695,26 @@ function response(body, status, origin, allowedOrigin, extraHeaders = {}) {
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === "/auth/login") return startGoogleLogin(request, env);
+    if (url.pathname === GOOGLE_CALLBACK_PATH) return completeGoogleLogin(request, env, url);
+    if (url.pathname === "/auth/logout") {
+      if (request.method !== "POST") {
+        return privateResponse("Method not allowed.", 405, { "Allow": "POST" });
+      }
+      return privateResponse(
+        "<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\"><title>تم تسجيل الخروج</title><p>تم تسجيل الخروج من دليل القطاع.</p><a href=\"/staff/north-west\">تسجيل الدخول مجددًا</a>",
+        200,
+        {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+          "Set-Cookie": expiredCookie(STAFF_SESSION_COOKIE, "/")
+        }
+      );
+    }
+    if (url.pathname === STAFF_PAGE_PATH) return serveStaffPage(request, env);
+    if (url.pathname === STAFF_RECORDS_PATH) return serveStaffRecords(request, env);
+
     const origin = request.headers.get("Origin") || "";
     const allowedOrigin = env.ALLOWED_ORIGIN;
 
@@ -306,7 +736,7 @@ export default {
       });
     }
 
-    const route = EXPORTS[new URL(request.url).pathname];
+    const route = EXPORTS[url.pathname];
     if (!route) {
       return response("Not found.", 404, origin, allowedOrigin);
     }

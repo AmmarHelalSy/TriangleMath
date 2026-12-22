@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2563eb">
+    <title>دليل سجلات القطاع الشمالي الغربي</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 20px;
+            color: #1e293b;
+            background: #f3f5f9;
+            font-family: Tahoma, Arial, sans-serif;
+        }
+        .container {
+            width: 1200px;
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 30px;
+            border-radius: 15px;
+            background: white;
+            box-shadow: 0 4px 15px #0002;
+        }
+        .toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+        a { color: #2563eb; font-weight: bold; text-decoration: none; }
+        a:hover, a:focus-visible { text-decoration: underline; }
+        h1 { margin: 0 0 8px; }
+        .subtitle { margin: 0; color: #64748b; line-height: 1.6; }
+        .filters {
+            display: grid;
+            grid-template-columns: minmax(200px, 1fr) 150px auto;
+            gap: 12px;
+            align-items: end;
+            margin: 22px 0 12px;
+        }
+        label {
+            display: block;
+            margin-bottom: 6px;
+            color: #475569;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        input, select, button {
+            min-height: 42px;
+            padding: 9px 11px;
+            border-radius: 7px;
+            font: inherit;
+        }
+        input, select {
+            width: 100%;
+            border: 1px solid #cbd5e1;
+            background: white;
+            color: #1e293b;
+        }
+        button {
+            border: 0;
+            background: #2563eb;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover:not(:disabled) { background: #1d4ed8; }
+        button:disabled { cursor: not-allowed; opacity: .55; }
+        input:focus, select:focus, button:focus-visible, a:focus-visible {
+            outline: 3px solid #93c5fd;
+            outline-offset: 2px;
+        }
+        .summary {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 12px 0;
+            color: #1d4ed8;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .message {
+            padding: 14px;
+            border-radius: 8px;
+            background: #eff6ff;
+            color: #1e40af;
+            line-height: 1.5;
+        }
+        .message.error { background: #fef2f2; color: #991b1b; }
+        .table-wrap {
+            overflow: auto;
+            max-height: 72vh;
+            border: 1px solid #dbe4f0;
+            border-radius: 12px;
+        }
+        table {
+            width: max-content;
+            min-width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            text-align: right;
+        }
+        th, td {
+            max-width: 360px;
+            padding: 11px 13px;
+            border-bottom: 1px solid #edf2f7;
+            vertical-align: top;
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+        }
+        th {
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            background: #f1f5f9;
+            color: #334155;
+            white-space: nowrap;
+        }
+        tbody tr:nth-child(even) { background: #fafcff; }
+        tbody tr:hover { background: #eff6ff; }
+        .pagination {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 16px;
+        }
+        @media (max-width: 700px) {
+            body { padding: 8px; }
+            .container { padding: 18px 12px; }
+            .toolbar { align-items: flex-start; }
+            .filters { grid-template-columns: 1fr; }
+            .filters button { width: 100%; }
+            .table-wrap { max-height: none; overflow: visible; border: 0; }
+            table { width: 100%; min-width: 0; border-spacing: 0 10px; }
+            thead {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip: rect(0 0 0 0);
+                clip-path: inset(50%);
+            }
+            tbody tr {
+                display: block;
+                margin-bottom: 10px;
+                overflow: hidden;
+                border: 1px solid #dbe4f0;
+                border-radius: 10px;
+                background: white;
+            }
+            tbody tr:nth-child(even) { background: white; }
+            td {
+                display: grid;
+                grid-template-columns: minmax(105px, 35%) 1fr;
+                gap: 10px;
+                max-width: none;
+                padding: 10px 12px;
+            }
+            td::before {
+                content: attr(data-label);
+                color: #64748b;
+                font-size: 12px;
+                font-weight: bold;
+            }
+            .pagination { flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+<main class="container">
+    <div class="toolbar">
+        <a href="https://ammarhelalsy.github.io/TriangleMath/TriangleMath/statistics.html">العودة إلى الإحصاء</a>
+        <form action="/auth/logout" method="post">
+            <button type="submit">تسجيل الخروج</button>
+        </form>
+    </div>
+    <h1>دليل سجلات القطاع الشمالي الغربي</h1>
+    <p class="subtitle">كل صف كما ورد في تصدير KoboToolbox، مع جميع الأعمدة والقيم. الوصول مخصص للموظفين المخولين.</p>
+
+    <div class="filters">
+        <div>
+            <label for="search">البحث في جميع المعلومات</label>
+            <input id="search" type="search" autocomplete="off" placeholder="اكتب للبحث في كل الحقول" disabled>
+        </div>
+        <div>
+            <label for="pageSize">السجلات في الصفحة</label>
+            <select id="pageSize" disabled>
+                <option value="25">٢٥</option>
+                <option value="50">٥٠</option>
+                <option value="100">١٠٠</option>
+            </select>
+        </div>
+        <button id="reload" type="button">إعادة تحميل البيانات</button>
+    </div>
+
+    <p id="message" class="message" role="status" aria-live="polite">جارٍ تحميل السجلات…</p>
+    <div id="results" hidden>
+        <div class="summary">
+            <span id="count"></span>
+            <span id="pageInfo"></span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr id="headings"></tr></thead>
+                <tbody id="records"></tbody>
+            </table>
+        </div>
+        <nav class="pagination" aria-label="التنقل بين الصفحات">
+            <button id="previous" type="button">السابق</button>
+            <span id="paginationStatus" aria-live="polite"></span>
+            <button id="next" type="button">التالي</button>
+        </nav>
+    </div>
+</main>
+<script>
+    const API_URL = "/staff/api/north-west/records";
+    const numberFormatter = new Intl.NumberFormat("ar");
+    const searchInput = document.getElementById("search");
+    const pageSizeSelect = document.getElementById("pageSize");
+    const message = document.getElementById("message");
+    const results = document.getElementById("results");
+    const headings = document.getElementById("headings");
+    const recordsElement = document.getElementById("records");
+    const countElement = document.getElementById("count");
+    const pageInfo = document.getElementById("pageInfo");
+    const paginationStatus = document.getElementById("paginationStatus");
+    const previousButton = document.getElementById("previous");
+    const nextButton = document.getElementById("next");
+    const reloadButton = document.getElementById("reload");
+    let headers = [];
+    let records = [];
+    let page = 1;
+
+    function normalize(value) {
+        return String(value)
+            .toLocaleLowerCase("ar")
+            .normalize("NFKC")
+            .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+            .trim();
+    }
+
+    function filteredRecords() {
+        const query = normalize(searchInput.value);
+        if (!query) return records;
+        return records.filter(record =>
+            record.some(value => normalize(value).includes(query))
+        );
+    }
+
+    function render() {
+        const matched = filteredRecords();
+        const pageSize = Number(pageSizeSelect.value);
+        const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
+        page = Math.min(page, pageCount);
+        const start = (page - 1) * pageSize;
+        const visibleRecords = matched.slice(start, start + pageSize);
+
+        headings.replaceChildren();
+        headers.forEach(header => {
+            const cell = document.createElement("th");
+            cell.scope = "col";
+            cell.textContent = header;
+            headings.appendChild(cell);
+        });
+
+        recordsElement.replaceChildren();
+        const fragment = document.createDocumentFragment();
+        visibleRecords.forEach(record => {
+            const row = document.createElement("tr");
+            headers.forEach((header, index) => {
+                const cell = document.createElement("td");
+                cell.textContent = record[index] || "";
+                cell.dataset.label = header;
+                cell.dir = "auto";
+                row.appendChild(cell);
+            });
+            fragment.appendChild(row);
+        });
+        recordsElement.appendChild(fragment);
+
+        countElement.textContent = "عرض " + numberFormatter.format(visibleRecords.length) +
+            " من " + numberFormatter.format(matched.length) + " سجلًا (الإجمالي " +
+            numberFormatter.format(records.length) + ").";
+        pageInfo.textContent = "الصفحة " + numberFormatter.format(page) +
+            " من " + numberFormatter.format(pageCount);
+        paginationStatus.textContent = "";
+        previousButton.disabled = page <= 1;
+        nextButton.disabled = page >= pageCount;
+        message.hidden = matched.length > 0;
+        if (matched.length === 0) message.textContent = "لا توجد سجلات مطابقة.";
+    }
+
+    async function loadRecords() {
+        reloadButton.disabled = true;
+        message.className = "message";
+        message.textContent = "جارٍ تحميل السجلات…";
+        message.hidden = false;
+        results.hidden = true;
+        try {
+            const response = await fetch(API_URL, {
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: { "Accept": "application/json" }
+            });
+            if (response.status === 401) {
+                window.location.assign("/auth/login");
+                return;
+            }
+            if (!response.ok) {
+                throw new Error("HTTP " + response.status);
+            }
+            const contentType = response.headers.get("content-type") || "";
+            if (!contentType.toLowerCase().includes("application/json")) {
+                throw new Error("استجابة الخادم ليست JSON.");
+            }
+            const data = await response.json();
+            if (!Array.isArray(data.headers) ||
+                !data.headers.every(header => typeof header === "string") ||
+                !Array.isArray(data.records) ||
+                !data.records.every(record =>
+                    Array.isArray(record) && record.every(value => typeof value === "string")
+                )) {
+                throw new Error("بنية بيانات السجلات غير صالحة.");
+            }
+            headers = data.headers;
+            records = data.records;
+            searchInput.disabled = false;
+            pageSizeSelect.disabled = false;
+            results.hidden = false;
+            page = 1;
+            render();
+        } catch (error) {
+            console.error("Could not load the north-west staff directory:", error);
+            message.className = "message error";
+            message.textContent = "تعذّر تحميل السجلات. تحقّق من إعداد KoboToolbox ثم أعد المحاولة.";
+        } finally {
+            reloadButton.disabled = false;
+        }
+    }
+
+    searchInput.addEventListener("input", () => {
+        page = 1;
+        render();
+    });
+    pageSizeSelect.addEventListener("change", () => {
+        page = 1;
+        render();
+    });
+    previousButton.addEventListener("click", () => {
+        page--;
+        render();
+    });
+    nextButton.addEventListener("click", () => {
+        page++;
+        render();
+    });
+    reloadButton.addEventListener("click", loadRecords);
+    loadRecords();
+</script>
+</body>
+</html>
