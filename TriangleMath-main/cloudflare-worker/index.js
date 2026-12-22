@@ -203,6 +203,72 @@ function findColumn(headers, aliases) {
   });
 }
 
+function validIsoDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value || "").trim());
+  if (!match) return false;
+  const [, year, month, day] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day;
+}
+
+function looksLikePhoneNumber(value) {
+  const candidate = value.trim();
+  if (!/^\+?[\d\s().-]+$/.test(candidate)) return false;
+  const digits = candidate.replace(/\D/g, "");
+  return digits.length >= 9 && digits.length <= 15;
+}
+
+function looksLikeResidenceValue(value) {
+  return ["_", "__1", "مقيم", "وافد حديثاً", "وافد حديثا"]
+    .includes(normalizeValue(value));
+}
+
+function looksLikeHouseNumber(value) {
+  return /^(?:[A-Za-z]{1,3})?\d{1,12}$/.test(value.trim());
+}
+
+// Older exports may omit the alternate-birthdate cell and shift the following values left.
+function normalizeLegacyBirthDateRows(rows) {
+  const headers = rows[0].map(header => header.trim());
+  const birthDateIndex = findColumn(headers, ["تاريخ الميلاد"]);
+  const alternateBirthDateIndex = findColumn(headers, [
+    "تاريخ الميلاد البديل اذا لم ينجح السابق",
+    "تاريخ الميلاد البديل إذا لم ينجح السابق"
+  ]);
+  const phoneIndex = findColumn(headers, ["رقم الهاتف"]);
+  const residenceIndex = findColumn(headers, ["وضع الإقامة", "وضع الاقامة"]);
+  const houseNumberIndex = findColumn(headers, ["رقم المنزل"]);
+
+  if (birthDateIndex < 0 ||
+      alternateBirthDateIndex !== birthDateIndex + 1 ||
+      phoneIndex !== alternateBirthDateIndex + 1 ||
+      residenceIndex !== phoneIndex + 1 ||
+      houseNumberIndex !== residenceIndex + 1) {
+    return { rows, correctedRows: 0 };
+  }
+
+  let correctedRows = 0;
+  const normalizedRows = [rows[0]];
+  for (const row of rows.slice(1)) {
+    const shifted = validIsoDate(row[birthDateIndex]) &&
+      looksLikePhoneNumber(row[alternateBirthDateIndex] || "") &&
+      looksLikeResidenceValue(row[phoneIndex] || "") &&
+      looksLikeHouseNumber(row[residenceIndex] || "");
+    if (!shifted) {
+      normalizedRows.push(row);
+      continue;
+    }
+
+    const normalizedRow = row.slice();
+    normalizedRow.splice(alternateBirthDateIndex, 0, "");
+    normalizedRows.push(normalizedRow);
+    correctedRows++;
+  }
+  return { rows: normalizedRows, correctedRows };
+}
+
 function findOptionLabel(value, choices) {
   const normalizedValue = normalizeValue(value);
   if (Object.prototype.hasOwnProperty.call(choices, normalizedValue)) {
@@ -229,7 +295,7 @@ function parseHouseholdSize(value) {
 }
 
 function summarizeStatistics(csvText) {
-  const rows = parseCsv(csvText);
+  const { rows } = normalizeLegacyBirthDateRows(parseCsv(csvText));
   const headers = rows[0].map(header => header.trim());
   const householdSizeIndex = findColumn(headers, ["__002", "عدد الأفراد"]);
   if (householdSizeIndex < 0) {
@@ -652,8 +718,11 @@ async function serveStaffRecords(request, env) {
   }
 
   let rows;
+  let correctedRows;
   try {
-    rows = parseCsv(await upstream.text());
+    const normalized = normalizeLegacyBirthDateRows(parseCsv(await upstream.text()));
+    rows = normalized.rows;
+    correctedRows = normalized.correctedRows;
   } catch (error) {
     console.error("Could not parse the KoboToolbox staff export.", error);
     return privateJson({ error: "Could not parse the KoboToolbox export." }, 502);
@@ -667,7 +736,7 @@ async function serveStaffRecords(request, env) {
     Array.from({ length: columnCount }, (_, index) => row[index] || "")
   );
 
-  return privateJson({ headers: headersInExport, records }, 200);
+  return privateJson({ headers: headersInExport, records, correctedRows }, 200);
 }
 
 function corsHeaders(origin, allowedOrigin) {

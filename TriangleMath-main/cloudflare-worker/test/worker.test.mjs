@@ -81,7 +81,11 @@ test("allowlisted Google sign-in unlocks every exported column for the staff API
     if (url === "https://kf.kobotoolbox.org/api/v2/assets/aT7dXANQGqFnZkhPZuxvW7/export-settings/esSPeXoh4iY8RfiTfKk8T7Q/data.csv") {
       assert.equal(init.headers.Authorization, "Token test-kobo-token");
       return new Response(
-        'name,phone,notes\n"شخص تجريبي","12345","معلومة كاملة"\n',
+        [
+          "تاريخ الميلاد,تاريخ الميلاد البديل اذا لم ينجح السابق,رقم الهاتف,وضع الإقامة,رقم المنزل,الطريق",
+          "1989-09-01,0957881240,_,00186,D02",
+          "1985-07-04,,+963 969 048 506,مقيم,00085,01"
+        ].join("\n"),
         { headers: { "Content-Type": "text/csv; charset=utf-8" } }
       );
     }
@@ -133,12 +137,70 @@ test("allowlisted Google sign-in unlocks every exported column for the staff API
   assert.equal(recordsResponse.headers.get("cache-control"), "no-store, private");
   assert.equal(recordsResponse.headers.get("access-control-allow-origin"), null);
   assert.deepEqual(await recordsResponse.json(), {
-    headers: ["name", "phone", "notes"],
-    records: [["شخص تجريبي", "12345", "معلومة كاملة"]]
+    headers: [
+      "تاريخ الميلاد",
+      "تاريخ الميلاد البديل اذا لم ينجح السابق",
+      "رقم الهاتف",
+      "وضع الإقامة",
+      "رقم المنزل",
+      "الطريق"
+    ],
+    records: [
+      ["1989-09-01", "", "0957881240", "_", "00186", "D02"],
+      ["1985-07-04", "", "+963 969 048 506", "مقيم", "00085", "01"]
+    ],
+    correctedRows: 1
   });
   assert.equal(upstreamRequests.filter(request =>
     request.url === "https://kf.kobotoolbox.org/api/v2/assets/aT7dXANQGqFnZkhPZuxvW7/export-settings/esSPeXoh4iY8RfiTfKk8T7Q/data.csv"
   ).length, 1);
+});
+
+test("north-west statistics aggregate correctly aligned legacy rows", async () => {
+  const headers = [
+    "عدد الأفراد",
+    "تاريخ الميلاد",
+    "تاريخ الميلاد البديل اذا لم ينجح السابق",
+    "رقم الهاتف",
+    "وضع الإقامة",
+    "رقم المنزل",
+    "الطريق",
+    "القطاع",
+    "وضع المنزل",
+    "نسبة الهدم",
+    "الجنس",
+    "الحالة الاجتماعية",
+    "هل يستفيد البيت من الصرف الصحي للقرية",
+    "هل يستفيد البيت من الكهرباء",
+    "هل يستفيد البيت من مياه الشرب",
+    "البيت",
+    "حاله التقاعد"
+  ];
+  const csv = [
+    headers.join(","),
+    "6,1989-09-01,0957881240,_,00186,D02,قطاع الغاصبية,هدم جزئي,20%,ذكر,متزوج/متزوجة,نعم,نعم,نعم,بيت ملك,غير ذلك",
+    "4,1994-01-03,,0997068310,مقيم,00084,01,القطاع الغربي الشمالي,سليم,0%,ذكر,متزوج/متزوجة,نعم,نعم,نعم,بيت ملك,غير ذلك"
+  ].join("\n");
+  globalThis.fetch = async () => new Response(csv, {
+    headers: { "Content-Type": "text/csv; charset=utf-8" }
+  });
+
+  const response = await worker.fetch(
+    new Request(`${workerOrigin}/statistics/north-west`, {
+      headers: { Origin: env.ALLOWED_ORIGIN }
+    }),
+    env
+  );
+  assert.equal(response.status, 200);
+  const statistics = await response.json();
+  assert.equal(statistics.households, 2);
+  assert.equal(statistics.individuals, 10);
+  const residence = statistics.breakdowns.find(item => item.key === "residenceStatus");
+  assert.equal(residence.items.find(item => item.label === "وافد حديثاً").count, 1);
+  assert.equal(residence.items.find(item => item.label === "مقيم").count, 1);
+  const sector = statistics.breakdowns.find(item => item.key === "sector");
+  assert.equal(sector.items.find(item => item.label === "قطاع الغاصبية").count, 1);
+  assert.equal(sector.items.find(item => item.label === "القطاع الغربي الشمالي").count, 1);
 });
 
 test("non-allowlisted Google accounts do not receive a staff session", async () => {

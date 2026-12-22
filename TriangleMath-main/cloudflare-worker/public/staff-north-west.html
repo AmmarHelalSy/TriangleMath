@@ -179,7 +179,7 @@
         </form>
     </div>
     <h1>دليل سجلات القطاع الشمالي الغربي</h1>
-    <p class="subtitle">كل صف كما ورد في تصدير KoboToolbox، مع جميع الأعمدة والقيم. الوصول مخصص للموظفين المخولين.</p>
+    <p class="subtitle">كل صف مع جميع الأعمدة والقيم. تُعاد محاذاة السجلات القديمة عند اكتشاف غياب حقل تاريخ الميلاد البديل. الوصول مخصص للموظفين المخولين.</p>
 
     <div class="filters">
         <div>
@@ -233,6 +233,7 @@
     const reloadButton = document.getElementById("reload");
     let headers = [];
     let records = [];
+    let correctedRows = 0;
     let page = 1;
 
     function normalize(value) {
@@ -284,7 +285,11 @@
 
         countElement.textContent = "عرض " + numberFormatter.format(visibleRecords.length) +
             " من " + numberFormatter.format(matched.length) + " سجلًا (الإجمالي " +
-            numberFormatter.format(records.length) + ").";
+            numberFormatter.format(records.length) + ")." +
+            (correctedRows > 0
+                ? " تمت إعادة محاذاة " + numberFormatter.format(correctedRows) +
+                    " سجلًا بسبب حقل تاريخ الميلاد البديل."
+                : "");
         pageInfo.textContent = "الصفحة " + numberFormatter.format(page) +
             " من " + numberFormatter.format(pageCount);
         paginationStatus.textContent = "";
@@ -321,6 +326,8 @@
             if (!Array.isArray(data.headers) ||
                 !data.headers.every(header => typeof header === "string") ||
                 !Array.isArray(data.records) ||
+                !Number.isSafeInteger(data.correctedRows) ||
+                data.correctedRows < 0 ||
                 !data.records.every(record =>
                     Array.isArray(record) && record.every(value => typeof value === "string")
                 )) {
@@ -328,6 +335,7 @@
             }
             headers = data.headers;
             records = data.records;
+            correctedRows = data.correctedRows;
             searchInput.disabled = false;
             pageSizeSelect.disabled = false;
             results.hidden = false;

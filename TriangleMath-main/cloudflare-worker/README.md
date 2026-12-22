@@ -12,6 +12,7 @@ This project contains a Cloudflare Worker that fetches KoboToolbox exports serve
 
 The export routes are explicitly allowlisted in `index.js`; the Worker is not an arbitrary URL proxy.
 The staff page is served by this Worker, not GitHub Pages, so the page and its authenticated data endpoint share the same origin. Staff records are never added to the public service-worker cache.
+Statistics and staff records detect the known legacy missing alternate-birthdate cell using the birthdate, phone, residence, and house-number columns, then insert one blank cell before the phone. Other row-shift patterns are left unchanged.
 
 ## 1. Deploy the Worker
 
