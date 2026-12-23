@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "triangle-math-v12";
+const CACHE_NAME = "triangle-math-v13";
 
 const FILES_TO_CACHE = [
     "./",
