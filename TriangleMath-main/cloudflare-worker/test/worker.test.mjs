@@ -537,6 +537,23 @@ test("east staff page renders the shared protected directory for the east sector
   assert.match(response.headers.get("content-security-policy"), /connect-src 'self'/);
 });
 
+test("jasmyah staff directory uses the requested Arabic title", async () => {
+  const sessionCookie = await signInAsStaff("/staff/jasmyah");
+  const response = await worker.fetch(
+    new Request(`${workerOrigin}/staff/jasmyah`, {
+      headers: { Cookie: sessionCookie }
+    }),
+    {
+      ...env,
+      ASSETS: {
+        fetch: async () => new Response("<h1>{{sectorTitle}}</h1>")
+      }
+    }
+  );
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "<h1>الجاسمية</h1>");
+});
+
 test("allowlisted Google sign-in unlocks every exported column for the staff API", async () => {
   const upstreamRequests = [];
   globalThis.fetch = async (input, init = {}) => {

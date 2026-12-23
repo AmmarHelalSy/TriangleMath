@@ -163,7 +163,7 @@ const STAFF_SECTORS = {
   },
   jasmyah: {
     key: "jasmyah",
-    title: "الجسمية",
+    title: "الجاسمية",
     pagePath: "/staff/jasmyah",
     pageAssetPath: "/staff-directory.html",
     recordsPath: "/staff/api/jasmyah/records",
