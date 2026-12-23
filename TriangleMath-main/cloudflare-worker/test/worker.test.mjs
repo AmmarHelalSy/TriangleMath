@@ -334,6 +334,29 @@ test("staff records expose original shifted rows for correction review", async (
   ]);
 });
 
+test("staff correction candidates retain the Kobo ID when the source row has trailing metadata", async () => {
+  const sessionCookie = await signInAsStaff();
+  globalThis.fetch = async () => new Response([
+    "تاريخ الميلاد,تاريخ الميلاد البديل اذا لم ينجح السابق,رقم الهاتف,وضع الإقامة,رقم المنزل,رقم القيد,_id,_uuid",
+    "1989-09-01,0957881240,_,00186,,,860909594,123e4567-e89b-12d3-a456-426614174000"
+  ].join("\n"), {
+    headers: { "Content-Type": "text/csv; charset=utf-8" }
+  });
+  const response = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/north-west/records`, {
+      headers: { Cookie: sessionCookie }
+    }),
+    env
+  );
+
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.correctedRows, 1);
+  assert.deepEqual(data.correctionCandidates.map(candidate => candidate.submissionId), [
+    "860909594"
+  ]);
+});
+
 test("private records endpoint remains unavailable until sign-in is configured", async () => {
   const response = await worker.fetch(
     new Request(`${workerOrigin}/staff/api/north-west/records`),

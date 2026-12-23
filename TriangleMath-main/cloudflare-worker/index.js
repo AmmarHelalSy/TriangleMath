@@ -292,9 +292,17 @@ function normalizeLegacyBirthDateRows(rows) {
     normalizedRow.splice(alternateBirthDateIndex, 0, "");
     normalizedRows.push(normalizedRow);
     correctedRows++;
-    const submissionId = submissionIdIndex >= 0
+    const sourceSubmissionId = submissionIdIndex >= 0
+      ? row[submissionIdIndex]
+      : "";
+    const normalizedSubmissionId = submissionIdIndex >= 0
       ? normalizedRow[submissionIdIndex]
       : "";
+    const submissionId = /^\d+$/.test(sourceSubmissionId || "")
+      ? sourceSubmissionId
+      : !sourceSubmissionId && /^\d+$/.test(normalizedSubmissionId || "")
+        ? normalizedSubmissionId
+        : "";
     if (/^\d+$/.test(submissionId || "")) {
       correctionCandidates.push({ submissionId, sourceRecord: row });
     }
