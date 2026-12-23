@@ -25,12 +25,13 @@
     <div class="toolbar">
         <a href="https://ammarhelalsy.github.io/TriangleMath/TriangleMath/statistics.html">العودة إلى الإحصاء</a>
         <a href="{{otherSectorPath}}">دليل سجلات {{otherSectorTitle}}</a>
+        {{allDirectoryLink}}
         <form action="/auth/logout" method="post">
             <button type="submit">تسجيل الخروج</button>
         </form>
     </div>
     <h1>دليل سجلات {{sectorTitle}}</h1>
-    <p class="subtitle">كل صف يعرض قيم Kobo الأصلية دون إعادة محاذاة تلقائية. تُرتّب النتائج حسب الاسم، ثم الكنية، ثم اسم الأب، ثم اسم الجد. لا يُحفظ أي تصحيح قبل مراجعتك وموافقتك. الوصول مخصص للموظفين المخولين.</p>
+    <p class="subtitle">{{directoryDescription}}</p>
 
     <div class="filters">
         <div>

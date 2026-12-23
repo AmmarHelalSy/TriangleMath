@@ -163,6 +163,30 @@ test("north-west directory filters by name fields and sector, and sorts Arabic n
   assert.deepEqual(visibleNames(elements), ["أحمد"]);
 });
 
+test("all-sectors directory sorts persons and filters by their source sector", async () => {
+  const elements = createPage({
+    headers: ["الاسم", "الكنية", "اسم الأب", "اسم الجد", "القطاع", "مصدر السجل"],
+    records: [
+      ["زاهر", "الأسد", "علي", "خالد", "داخلي", "القطاع الشرقي"],
+      ["أحمد", "العزو", "محمد", "علي", "داخلي", "القطاع الغربي"],
+      ["فاطمة", "العزو", "عبد السلام", "زيد", "داخلي", "القطاع الشرقي"]
+    ],
+    correctedRows: 0,
+    correctionCandidates: []
+  }, undefined, "all");
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.deepEqual(visibleNames(elements), ["أحمد", "زاهر", "فاطمة"]);
+  assert.deepEqual(
+    elements.get("sectorFilter").children.map(option => option.value),
+    ["", "القطاع الشرقي", "القطاع الغربي"]
+  );
+
+  elements.get("sectorFilter").value = "القطاع الشرقي";
+  elements.get("sectorFilter").listeners.change();
+  assert.deepEqual(visibleNames(elements), ["زاهر", "فاطمة"]);
+});
+
 test("correction preview shows the full before-and-after record and waits for approval", async () => {
   const elements = createPage({
     headers: ["_id", "الاسم"],

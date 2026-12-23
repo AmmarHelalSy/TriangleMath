@@ -34,7 +34,7 @@ export function findFields(headers) {
         lastName: find(["الكنية", "اللقب"]),
         fatherName: find(["اسم الأب"]),
         grandfatherName: find(["اسم الجد"]),
-        sector: find(["القطاع"])
+        sector: find(["مصدر السجل", "القطاع"])
     };
 }
 

@@ -80,6 +80,31 @@ test("private records endpoint denies unauthenticated requests without contactin
   assert.equal(fetchCalls, 0);
 });
 
+test("all-sectors staff page and records endpoint require sign-in", async () => {
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls++;
+    throw new Error("Kobo must not be contacted.");
+  };
+
+  const pageResponse = await worker.fetch(
+    new Request(`${workerOrigin}/staff/all`),
+    env
+  );
+  assert.equal(pageResponse.status, 302);
+  assert.equal(
+    pageResponse.headers.get("location"),
+    "/auth/login?next=%2Fstaff%2Fall"
+  );
+
+  const recordsResponse = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/all/records`),
+    env
+  );
+  assert.equal(recordsResponse.status, 401);
+  assert.equal(fetchCalls, 0);
+});
+
 test("Kobo correction endpoints require an authenticated same-origin staff session", async () => {
   let fetchCalls = 0;
   globalThis.fetch = async () => {
@@ -538,6 +563,30 @@ test("east staff page renders the shared protected directory for the east sector
   assert.match(response.headers.get("content-security-policy"), /img-src 'self'/);
 });
 
+test("all-sectors staff page renders the shared directory without correction controls", async () => {
+  const sessionCookie = await signInAsStaff("/staff/all");
+  const response = await worker.fetch(
+    new Request(`${workerOrigin}/staff/all`, {
+      headers: { Cookie: sessionCookie }
+    }),
+    {
+      ...env,
+      ASSETS: {
+        fetch: async () => new Response(
+          '<h1>{{sectorTitle}}</h1><body data-sector="{{sectorKey}}"><p>{{directoryDescription}}</p><nav>{{allDirectoryLink}}</nav><a href="{{otherSectorPath}}">{{otherSectorTitle}}</a>'
+        )
+      }
+    }
+  );
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<h1>جميع القطاعات<\/h1>/);
+  assert.match(html, /data-sector="all"/);
+  assert.match(html, /للتصحيحات افتح دليل القطاع المختص/);
+  assert.match(html, /<nav><\/nav>/);
+  assert.match(html, /href="\/staff\/north-west">القطاع الشمالي الغربي/);
+});
+
 test("staff logo is served as JPEG only to authenticated staff", async () => {
   const assetEnv = {
     ...env,
@@ -763,6 +812,58 @@ test("the remaining sector routes use only their configured Kobo exports", async
     assert.equal(recordsResponse.status, 200, key);
     assert.deepEqual((await recordsResponse.json()).records, [["123", "uuid"]], key);
   }
+});
+
+test("all-sectors directory combines and aligns every protected Kobo export", async () => {
+  const sectorExports = [
+    ["north-west", "aT7dXANQGqFnZkhPZuxvW7", "esSPeXoh4iY8RfiTfKk8T7Q"],
+    ["east", "aANBvz2WzdcwivjTaMXnW6", "es34wdGdQziZ2h9ruzxhqYN"],
+    ["middle-west", "anJJVQhZAKcrznEmGMH3gK", "esaLJDddxkWGSkebdxHWnta"],
+    ["south-west", "ayYoTGYb6Fbei8fxDcEGYc", "esEj2Cm8UQvrkd9ZjzBm6pK"],
+    ["gasbiyah", "a2wkqJBTD56tS83g2DhvBh", "esm2vfkEprYEtbVCY3Pr5Vw"],
+    ["khaldyah", "aoDA8Qp5wCyc3suyNftLq8", "esnULztbLxFPjbJJ2oYPxZA"],
+    ["diffah", "aVAkaVTE4jKXbX6C8KRt3t", "es8m4ifbaLqs9jPk6ZVW44J"],
+    ["hbub-alrih", "aZfWLZCpzS2xPWyu24APon", "eswvQJiaqu3KEWkzMrxqBQU"],
+    ["jasmyah", "aiS2YTWUbprnByeDVKj7Xq", "esv2vi3aGCKU2wC6Lmf68GP"],
+    ["jludiya", "a7Ahqkt3PA28S9VkqKsMps", "esQJJDBJ2NKk9KFx3so3HCG"],
+    ["aboudiyah", "aURJ2yvCPBua87V8DACs7L", "esBW3Qx9RdtJbqwQ4Shn6En"],
+    ["aminiyah", "aSeDzKEsHhfH3rsua5wWHv", "esYam6gTNw9Rrw7XM5C74Qw"]
+  ];
+  const expectedUrls = new Set(sectorExports.map(([, assetUid, exportUid]) =>
+    `https://kf.kobotoolbox.org/api/v2/assets/${assetUid}/export-settings/${exportUid}/data.csv`
+  ));
+  const sessionCookie = await signInAsStaff("/staff/all");
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    assert.ok(expectedUrls.delete(url), `Unexpected or duplicate Kobo URL: ${url}`);
+    assert.equal(init.headers.Authorization, "Token test-kobo-token");
+    const csv = url.includes("/aANBvz2WzdcwivjTaMXnW6/")
+      ? "اسم الجد,الكنية,الاسم,القطاع,اسم الأب,ملاحظة\nزيد,خالد,فاطمة,داخلي,عبد السلام,صف إضافي"
+      : "الاسم,الكنية,اسم الأب,اسم الجد,القطاع\nأحمد,العزو,محمد,علي,داخلي";
+    return new Response(csv, {
+      headers: { "Content-Type": "text/csv; charset=utf-8" }
+    });
+  };
+
+  const response = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/all/records`, {
+      headers: { Cookie: sessionCookie }
+    }),
+    env
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store, private");
+  assert.equal(expectedUrls.size, 0);
+  const data = await response.json();
+  assert.equal(data.records.length, 12);
+  assert.equal(data.headers[0], "مصدر السجل");
+  assert.deepEqual(data.correctionCandidates, []);
+  const sourceIndex = data.headers.indexOf("مصدر السجل");
+  const nameIndex = data.headers.indexOf("الاسم");
+  const noteIndex = data.headers.indexOf("ملاحظة");
+  const eastRecord = data.records.find(record => record[sourceIndex] === "القطاع الشرقي");
+  assert.equal(eastRecord[nameIndex], "فاطمة");
+  assert.equal(eastRecord[noteIndex], "صف إضافي");
 });
 
 test("north-west statistics aggregate correctly aligned legacy rows", async () => {

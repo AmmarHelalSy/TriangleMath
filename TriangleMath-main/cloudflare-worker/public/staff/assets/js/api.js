@@ -1,6 +1,7 @@
 const API_BASES = new Map([
     ["north-west", "/staff/api/north-west"],
     ["east", "/staff/api/east"],
+    ["all", "/staff/api/all"],
     ["middle-west", "/staff/api/middle-west"],
     ["south-west", "/staff/api/south-west"],
     ["gasbiyah", "/staff/api/gasbiyah"],

@@ -209,11 +209,24 @@ const STAFF_SECTORS = {
   }
 };
 const DEFAULT_STAFF_SECTOR = STAFF_SECTORS["north-west"];
-const STAFF_SECTORS_BY_KEY = new Map(Object.entries(STAFF_SECTORS));
+const ALL_STAFF_DIRECTORY = {
+  key: "all",
+  title: "جميع القطاعات",
+  pagePath: "/staff/all",
+  pageAssetPath: "/staff-directory.html"
+};
+const STAFF_SECTORS_BY_KEY = new Map([
+  ...Object.entries(STAFF_SECTORS),
+  [ALL_STAFF_DIRECTORY.key, ALL_STAFF_DIRECTORY]
+]);
 const STAFF_SECTOR_LIST = Object.values(STAFF_SECTORS);
 const STAFF_SECTORS_BY_PAGE_PATH = new Map(
-  Object.values(STAFF_SECTORS).map(sector => [sector.pagePath, sector])
+  [
+    ...STAFF_SECTOR_LIST.map(sector => [sector.pagePath, sector]),
+    [ALL_STAFF_DIRECTORY.pagePath, ALL_STAFF_DIRECTORY]
+  ]
 );
+const STAFF_ALL_RECORDS_PATH = "/staff/api/all/records";
 const STAFF_SECTORS_BY_RECORDS_PATH = new Map(
   Object.values(STAFF_SECTORS).map(sector => [sector.recordsPath, sector])
 );
@@ -916,12 +929,22 @@ async function serveStaffPage(request, env, sector) {
     return privateResponse("The staff directory page is unavailable.", 500);
   }
   const sectorIndex = STAFF_SECTOR_LIST.indexOf(sector);
-  const otherSector = STAFF_SECTOR_LIST[(sectorIndex + 1) % STAFF_SECTOR_LIST.length];
+  const otherSector = STAFF_SECTOR_LIST[
+    sectorIndex < 0 ? 0 : (sectorIndex + 1) % STAFF_SECTOR_LIST.length
+  ];
+  const allDirectoryLink = sector.key === ALL_STAFF_DIRECTORY.key
+    ? ""
+    : '<a href="/staff/all">دليل سجلات جميع القطاعات</a>';
+  const directoryDescription = sector.key === ALL_STAFF_DIRECTORY.key
+    ? "يعرض هذا الدليل السجلات كما وردت في صادرات Kobo لجميع القطاعات. يمكنك البحث والتصفية حسب القطاع أو حقول الاسم؛ للتصحيحات افتح دليل القطاع المختص. الوصول مخصص للموظفين المخولين."
+    : "كل صف يعرض قيم Kobo الأصلية دون إعادة محاذاة تلقائية. تُرتّب النتائج حسب الاسم، ثم الكنية، ثم اسم الأب، ثم اسم الجد. لا يُحفظ أي تصحيح قبل مراجعتك وموافقتك. الوصول مخصص للموظفين المخولين.";
   const html = (await asset.text())
     .replaceAll("{{sectorKey}}", sector.key)
     .replaceAll("{{sectorTitle}}", sector.title)
     .replaceAll("{{otherSectorPath}}", otherSector.pagePath)
-    .replaceAll("{{otherSectorTitle}}", otherSector.title);
+    .replaceAll("{{otherSectorTitle}}", otherSector.title)
+    .replaceAll("{{allDirectoryLink}}", allDirectoryLink)
+    .replaceAll("{{directoryDescription}}", directoryDescription);
   return privateResponse(html, 200, {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
@@ -951,17 +974,7 @@ async function serveStaffAsset(request, env, url) {
   });
 }
 
-async function serveStaffRecords(request, env, sector) {
-  if (request.method !== "GET") {
-    return privateJson({ error: "Method not allowed." }, 405);
-  }
-  if (!authIsConfigured(request, env)) {
-    return privateJson({ error: "Staff sign-in is not configured." }, 503);
-  }
-  if (!await authenticatedEmail(request, env)) {
-    return privateJson({ error: "Sign-in is required." }, 401);
-  }
-
+async function fetchStaffSectorRecords(sector, env) {
   const headers = { "Accept": "text/csv" };
   if (env.KOBO_TOKEN) headers.Authorization = `Token ${env.KOBO_TOKEN}`;
 
@@ -973,48 +986,111 @@ async function serveStaffRecords(request, env, sector) {
       redirect: "follow"
     });
   } catch (error) {
-    console.error("Could not reach KoboToolbox for the staff directory.", error);
-    return privateJson({ error: "Could not reach KoboToolbox." }, 502);
+    console.error("Could not reach KoboToolbox for the staff directory.", sector.key, error);
+    return { failure: privateJson({ error: "Could not reach KoboToolbox." }, 502) };
   }
   if (!upstream.ok) {
-    console.error("KoboToolbox returned HTTP", upstream.status, "for the staff directory.");
-    return privateJson({ error: `KoboToolbox returned HTTP ${upstream.status}.` }, 502);
+    console.error("KoboToolbox returned HTTP", upstream.status, "for the staff directory.", sector.key);
+    return { failure: privateJson({ error: `KoboToolbox returned HTTP ${upstream.status}.` }, 502) };
   }
 
   const contentType = upstream.headers.get("Content-Type") || "";
   if (!contentType.toLowerCase().includes("csv") &&
       !contentType.toLowerCase().includes("text/plain") &&
       !contentType.toLowerCase().includes("octet-stream")) {
-    return privateJson({ error: "KoboToolbox did not return a CSV response." }, 502);
+    return { failure: privateJson({ error: "KoboToolbox did not return a CSV response." }, 502) };
   }
 
-  let rows;
-  let correctedRows;
-  let correctionCandidates;
   try {
     const sourceRows = parseCsv(await upstream.text());
     const detection = normalizeLegacyBirthDateRows(sourceRows);
-    rows = sourceRows;
-    correctedRows = detection.correctedRows;
-    correctionCandidates = detection.correctionCandidates;
+    const columnCount = sourceRows.reduce((count, row) => Math.max(count, row.length), 0);
+    const headersInExport = Array.from({ length: columnCount }, (_, index) =>
+      (sourceRows[0][index] || "").trim() || `حقل ${index + 1}`
+    );
+    const records = sourceRows.slice(1).map(row =>
+      Array.from({ length: columnCount }, (_, index) => row[index] || "")
+    );
+
+    return {
+      data: {
+        headers: headersInExport,
+        records,
+        correctedRows: detection.correctedRows,
+        correctionCandidates: detection.correctionCandidates
+      }
+    };
   } catch (error) {
-    console.error("Could not parse the KoboToolbox staff export.", error);
-    return privateJson({ error: "Could not parse the KoboToolbox export." }, 502);
+    console.error("Could not parse the KoboToolbox staff export.", sector.key, error);
+    return { failure: privateJson({ error: "Could not parse the KoboToolbox export." }, 502) };
+  }
+}
+
+async function serveStaffRecords(request, env, sector) {
+  if (request.method !== "GET") {
+    return privateJson({ error: "Method not allowed." }, 405);
+  }
+  if (!authIsConfigured(request, env)) {
+    return privateJson({ error: "Staff sign-in is not configured." }, 503);
+  }
+  if (!await authenticatedEmail(request, env)) {
+    return privateJson({ error: "Sign-in is required." }, 401);
   }
 
-  const columnCount = rows.reduce((count, row) => Math.max(count, row.length), 0);
-  const headersInExport = Array.from({ length: columnCount }, (_, index) =>
-    (rows[0][index] || "").trim() || `حقل ${index + 1}`
-  );
-  const records = rows.slice(1).map(row =>
-    Array.from({ length: columnCount }, (_, index) => row[index] || "")
-  );
+  const result = await fetchStaffSectorRecords(sector, env);
+  if (result.failure) return result.failure;
+  return privateJson(result.data, 200);
+}
+
+async function serveAllStaffRecords(request, env) {
+  if (request.method !== "GET") {
+    return privateJson({ error: "Method not allowed." }, 405);
+  }
+  if (!authIsConfigured(request, env)) {
+    return privateJson({ error: "Staff sign-in is not configured." }, 503);
+  }
+  if (!await authenticatedEmail(request, env)) {
+    return privateJson({ error: "Sign-in is required." }, 401);
+  }
+
+  const sectorResults = await Promise.all(STAFF_SECTOR_LIST.map(async sector => ({
+    sector,
+    result: await fetchStaffSectorRecords(sector, env)
+  })));
+  const failedResult = sectorResults.find(({ result }) => result.failure);
+  if (failedResult) return failedResult.result.failure;
+
+  const sourceHeader = "مصدر السجل";
+  const headers = [sourceHeader];
+  const headerIndexes = new Map([[normalizeValue(sourceHeader), 0]]);
+  for (const { result } of sectorResults) {
+    for (const header of result.data.headers) {
+      const key = normalizeValue(header);
+      if (key && !headerIndexes.has(key)) {
+        headerIndexes.set(key, headers.length);
+        headers.push(header);
+      }
+    }
+  }
+
+  const records = [];
+  for (const { sector, result } of sectorResults) {
+    const indexes = result.data.headers.map(header => headerIndexes.get(normalizeValue(header)));
+    for (const record of result.data.records) {
+      const mergedRecord = Array(headers.length).fill("");
+      indexes.forEach((index, sourceIndex) => {
+        if (index !== undefined) mergedRecord[index] = record[sourceIndex] || "";
+      });
+      mergedRecord[0] = sector.title;
+      records.push(mergedRecord);
+    }
+  }
 
   return privateJson({
-    headers: headersInExport,
+    headers,
     records,
-    correctedRows,
-    correctionCandidates
+    correctedRows: 0,
+    correctionCandidates: []
   }, 200);
 }
 
@@ -1425,6 +1501,7 @@ export default {
     const pageSector = STAFF_SECTORS_BY_PAGE_PATH.get(url.pathname);
     if (pageSector) return serveStaffPage(request, env, pageSector);
     if (STAFF_ASSET_PATHS.has(url.pathname)) return serveStaffAsset(request, env, url);
+    if (url.pathname === STAFF_ALL_RECORDS_PATH) return serveAllStaffRecords(request, env);
     const recordsSector = STAFF_SECTORS_BY_RECORDS_PATH.get(url.pathname);
     if (recordsSector) return serveStaffRecords(request, env, recordsSector);
     const previewSector = STAFF_SECTORS_BY_PREVIEW_PATH.get(url.pathname);
