@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>ملخص إحصاءات القطاعات | بلدية الدار الكبيرة</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 20px;
+            color: #1e293b;
+            background: #f3f5f9;
+            font-family: Tahoma, Arial, sans-serif;
+        }
+        .container {
+            width: 900px;
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 30px;
+            border-radius: 15px;
+            background: white;
+            box-shadow: 0 4px 15px #0002;
+        }
+        .back {
+            display: inline-block;
+            margin-bottom: 16px;
+            color: #2563eb;
+            font-weight: bold;
+            text-decoration: none;
+        }
+        .back:hover, .back:focus-visible { text-decoration: underline; }
+        h1 { margin: 0 0 8px; }
+        .subtitle { margin: 0 0 18px; color: #64748b; line-height: 1.7; }
+        .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+        button {
+            min-height: 42px;
+            padding: 10px 16px;
+            border: 0;
+            border-radius: 7px;
+            color: white;
+            background: #2563eb;
+            font: inherit;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        button:hover:not(:disabled) { background: #1d4ed8; }
+        button:disabled { cursor: not-allowed; opacity: .55; }
+        button.secondary { color: #1e293b; background: #e2e8f0; }
+        button.secondary:hover:not(:disabled) { background: #cbd5e1; }
+        button:focus-visible, a:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+        .status {
+            min-height: 48px;
+            margin: 12px 0;
+            padding: 14px;
+            border-radius: 8px;
+            color: #1e40af;
+            background: #eff6ff;
+            line-height: 1.5;
+        }
+        .status.error { color: #991b1b; background: #fef2f2; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; text-align: right; }
+        caption { padding: 10px; color: #475569; font-weight: bold; text-align: right; }
+        th, td { padding: 13px 15px; border: 1px solid #cbd5e1; }
+        thead th { color: #1e3a8a; background: #eff6ff; }
+        tbody tr:nth-child(even) { background: #f8fafc; }
+        tfoot th, tfoot td { color: #0f172a; background: #e2e8f0; font-weight: bold; }
+        .number { text-align: center; font-variant-numeric: tabular-nums; }
+        @media (max-width: 600px) {
+            body { padding: 8px; }
+            .container { padding: 18px 12px; }
+            th, td { padding: 10px 8px; }
+        }
+        @media print {
+            @page { size: A4 portrait; margin: 14mm; }
+            body { padding: 0; color: #000; background: #fff; }
+            .container { width: 100%; max-width: none; padding: 0; box-shadow: none; }
+            .back, .actions, .status { display: none !important; }
+            h1 { margin-bottom: 6mm; text-align: center; }
+            .subtitle { margin-bottom: 8mm; color: #333; }
+            .table-wrap { overflow: visible; }
+            table { page-break-inside: avoid; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
+            th, td { padding: 9px 12px; border: 1px solid #555; }
+            thead th, tfoot th, tfoot td { color: #000; background: #eee !important; }
+            tbody tr:nth-child(even) { background: #fff; }
+        }
+    </style>
+</head>
+<body>
+<main class="container">
+    <a class="back" href="./statistics.html">العودة إلى الإحصاء</a>
+    <h1>ملخص إحصاءات القطاعات</h1>
+    <p class="subtitle">إجمالي الأسر والأفراد حسب القطاع أو القرية. يعرض الجدول بيانات مجمّعة فقط.</p>
+    <p id="status" class="status" role="status" aria-live="polite">جارٍ تحميل الإحصاءات…</p>
+    <div class="actions">
+        <button id="copyTable" type="button" disabled>نسخ الجدول</button>
+        <button id="printPdf" type="button" disabled>طباعة أو حفظ PDF</button>
+        <button id="reload" class="secondary" type="button">إعادة تحميل البيانات</button>
+    </div>
+    <div class="table-wrap">
+        <table id="summaryTable" aria-label="ملخص إحصاءات القطاعات" hidden>
+            <caption>إحصاءات بلدية الدار الكبيرة</caption>
+            <thead>
+                <tr>
+                    <th scope="col">اسم القطاع أو القرية</th>
+                    <th scope="col" class="number">عدد الأسر</th>
+                    <th scope="col" class="number">عدد الأفراد</th>
+                </tr>
+            </thead>
+            <tbody id="sectorRows"></tbody>
+            <tfoot>
+                <tr id="totalRow">
+                    <th scope="row">المجموع</th>
+                    <td id="totalHouseholds" class="number"></td>
+                    <td id="totalIndividuals" class="number"></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</main>
+<script>
+    const API_ROOT = "https://triangle-math-kobo-proxy.helal-deutschland-1c1.workers.dev/statistics/";
+    const sectors = [
+        { key: "north-west", name: "القطاع الشمالي الغربي" },
+        { key: "east", name: "القطاع الشرقي" },
+        { key: "middle-west", name: "القطاع الغربي الأوسط" },
+        { key: "south-west", name: "القطاع الغربي الجنوبي" },
+        { key: "gasbiyah", name: "قطاع الغاصبية" },
+        { key: "khaldyah", name: "الخالدية" },
+        { key: "diffah", name: "الضفة" },
+        { key: "hbub-alrih", name: "هبوب الريح" },
+        { key: "jasmyah", name: "الجاسمية" },
+        { key: "jludiya", name: "الجلودية" },
+        { key: "aboudiyah", name: "العبودية" },
+        { key: "aminiyah", name: "الأمينية" }
+    ];
+    const numberFormatter = new Intl.NumberFormat("ar");
+    const statusElement = document.getElementById("status");
+    const table = document.getElementById("summaryTable");
+    const rowsElement = document.getElementById("sectorRows");
+    const copyButton = document.getElementById("copyTable");
+    const printButton = document.getElementById("printPdf");
+    const reloadButton = document.getElementById("reload");
+
+    function setStatus(message, isError = false) {
+        statusElement.className = isError ? "status error" : "status";
+        statusElement.textContent = message;
+    }
+
+    function createCell(text, className = "") {
+        const cell = document.createElement("td");
+        cell.textContent = text;
+        if (className) cell.className = className;
+        return cell;
+    }
+
+    async function fetchSector(sector) {
+        const response = await fetch(API_ROOT + sector.key, {
+            headers: { "Accept": "application/json" },
+            cache: "no-store"
+        });
+        if (!response.ok) {
+            throw new Error("تعذر تحميل بيانات " + sector.name + " (HTTP " + response.status + ").");
+        }
+        if (!(response.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+            throw new Error("استجابة إحصاءات " + sector.name + " ليست JSON.");
+        }
+        const data = await response.json();
+        if (!Number.isSafeInteger(data.households) || data.households < 0 ||
+            !Number.isFinite(data.individuals) || data.individuals < 0) {
+            throw new Error("أعداد الأسر أو الأفراد غير صالحة في " + sector.name + ".");
+        }
+        return { name: sector.name, households: data.households, individuals: data.individuals };
+    }
+
+    async function loadStatistics() {
+        reloadButton.disabled = true;
+        copyButton.disabled = true;
+        printButton.disabled = true;
+        table.hidden = true;
+        rowsElement.replaceChildren();
+        setStatus("جارٍ تحميل إحصاءات القطاعات…");
+        try {
+            const results = await Promise.all(sectors.map(fetchSector));
+            const totals = results.reduce((sum, item) => ({
+                households: sum.households + item.households,
+                individuals: sum.individuals + item.individuals
+            }), { households: 0, individuals: 0 });
+
+            rowsElement.replaceChildren(...results.map(item => {
+                const row = document.createElement("tr");
+                const name = document.createElement("th");
+                name.scope = "row";
+                name.textContent = item.name;
+                row.append(name, createCell(numberFormatter.format(item.households), "number"),
+                    createCell(numberFormatter.format(item.individuals), "number"));
+                return row;
+            }));
+            document.getElementById("totalHouseholds").textContent =
+                numberFormatter.format(totals.households);
+            document.getElementById("totalIndividuals").textContent =
+                numberFormatter.format(totals.individuals);
+            table.hidden = false;
+            copyButton.disabled = false;
+            printButton.disabled = false;
+            setStatus("تم تحميل بيانات القطاعات كلها وحساب المجموع.");
+        } catch (error) {
+            console.error("Could not load combined sector statistics:", error);
+            setStatus(error.message || "تعذر تحميل الإحصاءات؛ أعد المحاولة.", true);
+        } finally {
+            reloadButton.disabled = false;
+        }
+    }
+
+    function tableAsText() {
+        return Array.from(table.rows, row =>
+            Array.from(row.cells, cell => cell.textContent.trim()).join("\t")
+        ).join("\n");
+    }
+
+    async function copyTable() {
+        const plainText = tableAsText();
+        try {
+            if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) {
+                const html = table.outerHTML;
+                const item = new ClipboardItem({
+                    "text/html": new Blob([html], { type: "text/html" }),
+                    "text/plain": new Blob([plainText], { type: "text/plain" })
+                });
+                await navigator.clipboard.write([item]);
+            } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(plainText);
+            } else {
+                throw new Error("المتصفح لا يدعم نسخ الجدول.");
+            }
+            setStatus("تم نسخ الجدول. يمكنك لصقه في Excel أو أي جدول بيانات.");
+        } catch (error) {
+            console.error("Could not copy the sector summary table:", error);
+            setStatus(error.message || "تعذر نسخ الجدول. تحقق من إذن الحافظة ثم أعد المحاولة.", true);
+        }
+    }
+
+    copyButton.addEventListener("click", copyTable);
+    printButton.addEventListener("click", () => window.print());
+    reloadButton.addEventListener("click", loadStatistics);
+    loadStatistics();
+</script>
+<script>
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("./service-worker.js")
+                .catch(error => console.error("Service Worker registration failed:", error));
+        });
+    }
+</script>
+</body>
+</html>
