@@ -633,6 +633,38 @@ test("allowlisted Google sign-in unlocks every exported column for the staff API
   ).length, 1);
 });
 
+test("east statistics route uses the east export and never exposes raw records", async () => {
+  const eastCsv = [
+    "__002,تاريخ الميلاد,تاريخ الميلاد البديل اذا لم ينجح السابق,رقم الهاتف,وضع الإقامة,رقم المنزل,__013,_id",
+    "4,1989-09-01,0957881240,_,00186,D02,_east_1,7351",
+    "2,1985-07-04,,0966851063,مقيم,00085,_east_2,7352"
+  ].join("\n");
+  globalThis.fetch = async (input, init = {}) => {
+    assert.equal(
+      String(input),
+      "https://kf.kobotoolbox.org/api/v2/assets/aANBvz2WzdcwivjTaMXnW6/export-settings/es34wdGdQziZ2h9ruzxhqYN/data.csv"
+    );
+    assert.equal(init.headers.Authorization, "Token test-kobo-token");
+    return new Response(eastCsv, {
+      headers: { "Content-Type": "text/csv; charset=utf-8" }
+    });
+  };
+
+  const response = await worker.fetch(
+    new Request(`${workerOrigin}/statistics/east`, {
+      headers: { Origin: env.ALLOWED_ORIGIN }
+    }),
+    env
+  );
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.households, 2);
+  assert.equal(data.individuals, 6);
+  assert.equal(JSON.stringify(data).includes("مها"), false);
+  assert.equal(JSON.stringify(data).includes("7351"), false);
+  assert.ok(Array.isArray(data.breakdowns));
+});
+
 test("north-west statistics aggregate correctly aligned legacy rows", async () => {
   const headers = [
     "عدد الأفراد",

@@ -6,6 +6,7 @@ This project contains a Cloudflare Worker that fetches KoboToolbox exports serve
 
 - `/` returns the existing martyr-directory CSV to `martyrApp.html`.
 - `/statistics/north-west` returns aggregate statistics for the north-west sector. It does not return names, IDs, phone numbers, addresses, notes, or raw CSV rows.
+- `/statistics/east` returns aggregate statistics for the east sector. It does not return names, IDs, phone numbers, addresses, notes, or raw CSV rows.
 - `/staff/north-west` and `/staff/east` serve their sector record directories after staff sign-in.
 - `/staff/api/{sector}/records` returns that sector's CSV columns and records only to an authenticated, allowlisted staff account.
 - `/staff/api/{sector}/corrections/preview` prepares a read-only before/after preview for one detected shifted record.

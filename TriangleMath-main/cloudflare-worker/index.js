@@ -6,6 +6,10 @@ const EXPORTS = {
   "/statistics/north-west": {
     url: "https://kf.kobotoolbox.org/api/v2/assets/aT7dXANQGqFnZkhPZuxvW7/export-settings/esSPeXoh4iY8RfiTfKk8T7Q/data.csv",
     format: "statistics"
+  },
+  "/statistics/east": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/aANBvz2WzdcwivjTaMXnW6/export-settings/es34wdGdQziZ2h9ruzxhqYN/data.csv",
+    format: "statistics"
   }
 };
 
@@ -385,7 +389,7 @@ function summarizeStatistics(csvText) {
   const breakdowns = BREAKDOWNS.map(breakdown => {
     const columnIndex = findColumn(headers, breakdown.columns);
     if (columnIndex < 0) {
-      throw new Error("A statistics column is missing: " + breakdown.title);
+      return null;
     }
     const counts = new Map();
     for (const record of records) {
@@ -400,7 +404,7 @@ function summarizeStatistics(csvText) {
       responses: items.reduce((total, item) => total + item.count, 0),
       items
     };
-  });
+  }).filter(Boolean);
 
   return {
     households: records.length,

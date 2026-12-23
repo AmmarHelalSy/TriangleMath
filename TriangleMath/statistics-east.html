@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>إحصاء القطاع الشرقي | بلدية الدار الكبيرة</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: Tahoma, Arial, sans-serif;
+            background: #f3f5f9;
+            margin: 0;
+            padding: 20px;
+            color: #1e293b;
+        }
+        .container {
+            width: 1100px;
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 30px;
+            border-radius: 15px;
+            background: white;
+            box-shadow: 0 4px 15px #0002;
+        }
+        .back { display: inline-block; margin-bottom: 16px; color: #2563eb; font-weight: bold; text-decoration: none; }
+        .back:hover, .back:focus-visible { text-decoration: underline; }
+        h1 { margin: 0 0 6px; }
+        .subtitle { margin: 0 0 18px; color: #64748b; line-height: 1.7; }
+        .status { margin: 12px 0; padding: 14px; border-radius: 8px; background: #eff6ff; color: #1e40af; }
+        .status.error { background: #fef2f2; color: #991b1b; }
+        .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 18px 0; }
+        .summary-card { padding: 18px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; }
+        .summary-card h2 { margin: 0 0 8px; font-size: 15px; color: #475569; }
+        .summary-card p { margin: 0; font-size: 28px; font-weight: bold; color: #1d4ed8; }
+        .breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+        .breakdown { padding: 18px; border: 1px solid #e2e8f0; border-radius: 10px; }
+        .breakdown h2 { margin: 0 0 14px; font-size: 17px; }
+        .item { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr 50px; align-items: center; gap: 10px; margin: 8px 0; }
+        .item-label { color: #334155; }
+        .bar-track { height: 10px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
+        .bar { height: 100%; min-width: 2px; border-radius: 999px; background: #2563eb; }
+        .item-count { font-weight: bold; text-align: left; direction: ltr; }
+        .breakdown-empty { color: #64748b; }
+        @media (max-width: 650px) {
+            body { padding: 8px; }
+            .container { padding: 18px 12px; }
+            .item { grid-template-columns: 1fr 50px; }
+            .bar-track { grid-column: 1 / -1; grid-row: 2; }
+        }
+    </style>
+</head>
+<body>
+<main class="container">
+    <a class="back" href="./statistics.html">العودة إلى الإحصاء</a>
+    <h1>إحصاء القطاع الشرقي</h1>
+    <p class="subtitle">بلدية الدار الكبيرة. تعرض الصفحة إحصاءات مجمّعة فقط؛ إجمالي الأفراد هو مجموع أفراد الأسر.</p>
+    <p id="status" class="status" role="status" aria-live="polite">جارٍ تحميل الإحصاءات…</p>
+    <section id="summary" class="summary" aria-label="ملخص الإحصاءات" hidden></section>
+    <section id="breakdowns" class="breakdowns" aria-label="تفاصيل الإحصاءات"></section>
+</main>
+<script>
+    const DATA_URL = "https://triangle-math-kobo-proxy.helal-deutschland-1c1.workers.dev/statistics/east";
+    const numberFormatter = new Intl.NumberFormat("ar");
+    const statusElement = document.getElementById("status");
+    const summaryElement = document.getElementById("summary");
+    const breakdownsElement = document.getElementById("breakdowns");
+
+    function createSummaryCard(title, value) {
+        const card = document.createElement("article");
+        card.className = "summary-card";
+        const heading = document.createElement("h2");
+        heading.textContent = title;
+        const count = document.createElement("p");
+        count.textContent = numberFormatter.format(value);
+        card.append(heading, count);
+        return card;
+    }
+
+    function createBreakdown(breakdown) {
+        const section = document.createElement("section");
+        section.className = "breakdown";
+        const heading = document.createElement("h2");
+        heading.textContent = breakdown.title;
+        section.appendChild(heading);
+        if (breakdown.items.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "breakdown-empty";
+            empty.textContent = "لا توجد بيانات متاحة.";
+            section.appendChild(empty);
+            return section;
+        }
+        breakdown.items.forEach(item => {
+            const row = document.createElement("div");
+            row.className = "item";
+            const label = document.createElement("span");
+            label.className = "item-label";
+            label.textContent = item.label;
+            const track = document.createElement("div");
+            track.className = "bar-track";
+            track.setAttribute("role", "meter");
+            track.setAttribute("aria-valuemin", "0");
+            track.setAttribute("aria-valuemax", String(breakdown.responses));
+            track.setAttribute("aria-valuenow", String(item.count));
+            const bar = document.createElement("div");
+            bar.className = "bar";
+            bar.style.width = (item.count / breakdown.responses * 100) + "%";
+            track.appendChild(bar);
+            const count = document.createElement("span");
+            count.className = "item-count";
+            count.textContent = numberFormatter.format(item.count);
+            row.append(label, track, count);
+            section.appendChild(row);
+        });
+        return section;
+    }
+
+    async function loadStatistics() {
+        try {
+            const response = await fetch(DATA_URL, { headers: { "Accept": "application/json" }, cache: "no-store" });
+            if (!response.ok) throw new Error("أعاد خادم الإحصاء رمز HTTP " + response.status + ".");
+            const statistics = await response.json();
+            if (!Number.isSafeInteger(statistics.households) || !Number.isFinite(statistics.individuals) || !Array.isArray(statistics.breakdowns)) {
+                throw new Error("استجابة الإحصاءات غير صالحة.");
+            }
+            summaryElement.replaceChildren(
+                createSummaryCard("عدد الأسر", statistics.households),
+                createSummaryCard("إجمالي الأفراد", statistics.individuals)
+            );
+            summaryElement.hidden = false;
+            breakdownsElement.replaceChildren(...statistics.breakdowns.map(createBreakdown));
+            statusElement.textContent = "تم تحميل الإحصاءات.";
+        } catch (error) {
+            console.error("Could not load east-sector statistics:", error);
+            statusElement.className = "status error";
+            statusElement.textContent = "تعذّر تحميل الإحصاءات. تحقّق من إعداد مصدر البيانات في Cloudflare.";
+        }
+    }
+    loadStatistics();
+</script>
+<script>
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("./service-worker.js")
+                .catch(error => console.error("Service Worker registration failed:", error));
+        });
+    }
+</script>
+</body>
+</html>
