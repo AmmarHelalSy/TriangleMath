@@ -6,7 +6,7 @@ const source = await readFile(new URL("../index.js", import.meta.url), "utf8");
 const { default: worker } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 );
-const page = await readFile(new URL("../public/staff-north-west.html", import.meta.url), "utf8");
+const page = await readFile(new URL("../public/staff-directory.html", import.meta.url), "utf8");
 
 test("every file the staff page links to exists and is a protected worker route", async () => {
   const paths = [...page.matchAll(/(?:href|src)="(\/staff\/assets\/[^"]+)"/g)].map(match => match[1]);

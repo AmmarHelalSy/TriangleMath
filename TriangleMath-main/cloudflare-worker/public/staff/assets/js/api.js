@@ -1,6 +1,9 @@
-const API_URL = "/staff/api/north-west/records";
-const PREVIEW_URL = "/staff/api/north-west/corrections/preview";
-const APPLY_URL = "/staff/api/north-west/corrections/apply";
+const API_BASES = new Map([
+    ["north-west", "/staff/api/north-west"],
+    ["east", "/staff/api/east"]
+]);
+const API_BASE = API_BASES.get(document.body.dataset.sector);
+if (!API_BASE) throw new Error("The staff directory sector is not configured.");
 
 // Liefert null, wenn zur Anmeldung umgeleitet wird (HTTP 401).
 async function request(url, body) {
@@ -16,12 +19,14 @@ async function request(url, body) {
     }
     const response = await fetch(url, options);
     if (response.status === 401) {
-        window.location.assign("/auth/login");
+        window.location.assign(
+            "/auth/login?next=" + encodeURIComponent(window.location.pathname)
+        );
         return null;
     }
     return response;
 }
 
-export const getRecords = () => request(API_URL);
-export const previewCorrection = body => request(PREVIEW_URL, body);
-export const saveCorrection = body => request(APPLY_URL, body);
+export const getRecords = () => request(`${API_BASE}/records`);
+export const previewCorrection = body => request(`${API_BASE}/corrections/preview`, body);
+export const saveCorrection = body => request(`${API_BASE}/corrections/apply`, body);

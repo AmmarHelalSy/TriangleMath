@@ -28,7 +28,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-async function signInAsStaff() {
+async function signInAsStaff(nextPage = "/staff/north-west") {
   globalThis.fetch = async input => {
     if (String(input) === "https://oauth2.googleapis.com/token") {
       return Response.json({ access_token: "mock-google-access-token" });
@@ -39,7 +39,7 @@ async function signInAsStaff() {
     throw new Error("Unexpected sign-in request.");
   };
   const loginResponse = await worker.fetch(
-    new Request(`${workerOrigin}/auth/login`),
+    new Request(`${workerOrigin}/auth/login?next=${encodeURIComponent(nextPage)}`),
     env
   );
   const authorizationUrl = new URL(loginResponse.headers.get("location"));
@@ -52,6 +52,7 @@ async function signInAsStaff() {
     }),
     env
   );
+  assert.equal(callbackResponse.headers.get("location"), nextPage);
   return callbackResponse.headers.getSetCookie()
     .find(value => value.startsWith("triangle_math_staff_session="))
     .split(";")[0];
@@ -64,14 +65,18 @@ test("private records endpoint denies unauthenticated requests without contactin
     throw new Error("Unexpected upstream request.");
   };
 
-  const response = await worker.fetch(
-    new Request(`${workerOrigin}/staff/api/north-west/records`),
-    env
-  );
-
-  assert.equal(response.status, 401);
-  assert.equal(response.headers.get("cache-control"), "no-store, private");
-  assert.equal(response.headers.get("access-control-allow-origin"), null);
+  for (const pathname of [
+    "/staff/api/north-west/records",
+    "/staff/api/east/records"
+  ]) {
+    const response = await worker.fetch(
+      new Request(`${workerOrigin}${pathname}`),
+      env
+    );
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get("cache-control"), "no-store, private");
+    assert.equal(response.headers.get("access-control-allow-origin"), null);
+  }
   assert.equal(fetchCalls, 0);
 });
 
@@ -84,7 +89,9 @@ test("Kobo correction endpoints require an authenticated same-origin staff sessi
 
   for (const pathname of [
     "/staff/api/north-west/corrections/preview",
-    "/staff/api/north-west/corrections/apply"
+    "/staff/api/north-west/corrections/apply",
+    "/staff/api/east/corrections/preview",
+    "/staff/api/east/corrections/apply"
   ]) {
     const response = await worker.fetch(
       new Request(`${workerOrigin}${pathname}`, {
@@ -247,6 +254,90 @@ test("Kobo correction requires a preview, explicit confirmation, and unchanged s
   assert.equal(record.notes, "الخالدية");
 });
 
+test("east correction preview and approval target the east Kobo asset", async () => {
+  const sessionCookie = await signInAsStaff("/staff/east");
+  const base = "https://kf.kobotoolbox.org/api/v2/assets/aANBvz2WzdcwivjTaMXnW6";
+  const survey = [
+    { type: "date", name: "birth_date", label: "تاريخ الميلاد" },
+    { type: "date", name: "alternate_birth_date", label: "تاريخ الميلاد البديل اذا لم ينجح السابق" },
+    { type: "text", name: "phone", label: "رقم الهاتف" },
+    { type: "select_one residence", name: "residence", label: "وضع الإقامة" },
+    { type: "text", name: "house_number", label: "رقم المنزل" },
+    { type: "text", name: "notes", label: "ملاحظات" }
+  ];
+  const record = {
+    _id: 876,
+    birth_date: "1989-09-01",
+    alternate_birth_date: "0957881240",
+    phone: "_",
+    residence: "00186",
+    house_number: "D02",
+    notes: ""
+  };
+  let updateCalls = 0;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    assert.ok(url.startsWith(base));
+    assert.equal(init.headers.Authorization, "Token test-kobo-token");
+    if (url === `${base}/content/?format=json`) {
+      return Response.json({ data: { survey } });
+    }
+    if (url === `${base}/data/876/?format=json`) {
+      return Response.json({ ...record });
+    }
+    if (url === `${base}/data/bulk/`) {
+      updateCalls++;
+      const body = JSON.parse(init.body);
+      assert.deepEqual(body.payload.submission_ids, [876]);
+      assert.deepEqual(body.payload.data, {
+        alternate_birth_date: "",
+        phone: "0957881240",
+        residence: "_",
+        house_number: "00186",
+        notes: "D02"
+      });
+      Object.assign(record, body.payload.data);
+      return Response.json({ updated: 1 });
+    }
+    throw new Error("Unexpected East asset request: " + url);
+  };
+
+  const previewResponse = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/east/corrections/preview`, {
+      method: "POST",
+      headers: {
+        Cookie: sessionCookie,
+        Origin: workerOrigin,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ submissionId: 876 })
+    }),
+    env
+  );
+  assert.equal(previewResponse.status, 200);
+  const preview = await previewResponse.json();
+  assert.equal(updateCalls, 0);
+
+  const applyResponse = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/east/corrections/apply`, {
+      method: "POST",
+      headers: {
+        Cookie: sessionCookie,
+        Origin: workerOrigin,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        submissionId: 876,
+        reviewToken: preview.reviewToken,
+        confirmation: true
+      })
+    }),
+    env
+  );
+  assert.equal(applyResponse.status, 200);
+  assert.equal(updateCalls, 1);
+});
+
 test("Kobo correction preview refuses to shift a non-empty final field", async () => {
   const sessionCookie = await signInAsStaff();
   const survey = [
@@ -334,6 +425,36 @@ test("staff records expose original shifted rows for correction review", async (
   ]);
 });
 
+test("east staff records use only the configured east Kobo export", async () => {
+  const sessionCookie = await signInAsStaff("/staff/east");
+  globalThis.fetch = async (input, init = {}) => {
+    assert.equal(
+      String(input),
+      "https://kf.kobotoolbox.org/api/v2/assets/aANBvz2WzdcwivjTaMXnW6/export-settings/es34wdGdQziZ2h9ruzxhqYN/data.csv"
+    );
+    assert.equal(init.headers.Authorization, "Token test-kobo-token");
+    return new Response([
+      "الاسم,الكنية,_id,_uuid",
+      "مها,الشرق,7351,uuid-east"
+    ].join("\n"), {
+      headers: { "Content-Type": "text/csv; charset=utf-8" }
+    });
+  };
+  const response = await worker.fetch(
+    new Request(`${workerOrigin}/staff/api/east/records`, {
+      headers: { Cookie: sessionCookie }
+    }),
+    env
+  );
+
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual(data.headers, ["الاسم", "الكنية", "_id", "_uuid"]);
+  assert.deepEqual(data.records, [["مها", "الشرق", "7351", "uuid-east"]]);
+  assert.equal(data.correctedRows, 0);
+  assert.deepEqual(data.correctionCandidates, []);
+});
+
 test("staff correction candidates retain the Kobo ID when the source row has trailing metadata", async () => {
   const sessionCookie = await signInAsStaff();
   globalThis.fetch = async () => new Response([
@@ -367,15 +488,53 @@ test("private records endpoint remains unavailable until sign-in is configured",
   assert.equal(response.headers.get("cache-control"), "no-store, private");
 });
 
-test("staff page redirects unauthenticated visitors to sign-in", async () => {
+test("staff pages redirect unauthenticated visitors to sign-in for the same sector", async () => {
+  for (const [pathname, destination] of [
+    ["/staff/north-west", "/staff/north-west"],
+    ["/staff/east", "/staff/east"]
+  ]) {
+    const response = await worker.fetch(
+      new Request(`${workerOrigin}${pathname}`),
+      { ...env, ASSETS: { fetch: () => { throw new Error("Page must remain private."); } } }
+    );
+
+    assert.equal(response.status, 302);
+    assert.equal(
+      response.headers.get("location"),
+      `/auth/login?next=${encodeURIComponent(destination)}`
+    );
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+});
+
+test("east staff page renders the shared protected directory for the east sector", async () => {
+  const sessionCookie = await signInAsStaff("/staff/east");
+  let requestedAsset = "";
   const response = await worker.fetch(
-    new Request(`${workerOrigin}/staff/north-west`),
-    { ...env, ASSETS: { fetch: () => { throw new Error("Page must remain private."); } } }
+    new Request(`${workerOrigin}/staff/east`, {
+      headers: { Cookie: sessionCookie }
+    }),
+    {
+      ...env,
+      ASSETS: {
+        fetch: async request => {
+          requestedAsset = new URL(request.url).pathname;
+          return new Response(
+            "<title>{{sectorTitle}}</title><body data-sector=\"{{sectorKey}}\"><a href=\"{{otherSectorPath}}\">{{otherSectorTitle}}</a>",
+            { headers: { "Content-Type": "text/html" } }
+          );
+        }
+      }
+    }
   );
 
-  assert.equal(response.status, 302);
-  assert.equal(response.headers.get("location"), "/auth/login");
-  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.status, 200);
+  assert.equal(requestedAsset, "/staff-directory.html");
+  const html = await response.text();
+  assert.match(html, /<title>القطاع الشرقي<\/title>/);
+  assert.match(html, /data-sector="east"/);
+  assert.match(html, /href="\/staff\/north-west">القطاع الشمالي الغربي/);
+  assert.match(response.headers.get("content-security-policy"), /connect-src 'self'/);
 });
 
 test("allowlisted Google sign-in unlocks every exported column for the staff API", async () => {

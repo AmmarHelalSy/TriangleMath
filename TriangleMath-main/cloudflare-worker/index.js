@@ -9,7 +9,6 @@ const EXPORTS = {
   }
 };
 
-const STAFF_PAGE_PATH = "/staff/north-west";
 const STAFF_ASSET_PATHS = new Set([
   "/staff/assets/css/base.css",
   "/staff/assets/css/directory.css",
@@ -23,16 +22,50 @@ const STAFF_ASSET_PATHS = new Set([
   "/staff/assets/js/corrections.js",
   "/staff/assets/js/main.js",
 ]);
-const STAFF_RECORDS_PATH = "/staff/api/north-west/records";
-const STAFF_CORRECTION_PREVIEW_PATH = "/staff/api/north-west/corrections/preview";
-const STAFF_CORRECTION_APPLY_PATH = "/staff/api/north-west/corrections/apply";
 const GOOGLE_CALLBACK_PATH = "/auth/callback";
 const STAFF_SESSION_COOKIE = "triangle_math_staff_session";
 const OAUTH_STATE_COOKIE = "triangle_math_oauth_state";
 const STAFF_SESSION_TTL = 8 * 60 * 60;
 const OAUTH_STATE_TTL = 10 * 60;
 const CORRECTION_REVIEW_TTL = 10 * 60;
-const NORTH_WEST_ASSET_UID = "aT7dXANQGqFnZkhPZuxvW7";
+const STAFF_SECTORS = {
+  "north-west": {
+    key: "north-west",
+    title: "القطاع الشمالي الغربي",
+    pagePath: "/staff/north-west",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/north-west/records",
+    correctionPreviewPath: "/staff/api/north-west/corrections/preview",
+    correctionApplyPath: "/staff/api/north-west/corrections/apply",
+    exportUrl: EXPORTS["/statistics/north-west"].url,
+    assetUid: "aT7dXANQGqFnZkhPZuxvW7"
+  },
+  east: {
+    key: "east",
+    title: "القطاع الشرقي",
+    pagePath: "/staff/east",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/east/records",
+    correctionPreviewPath: "/staff/api/east/corrections/preview",
+    correctionApplyPath: "/staff/api/east/corrections/apply",
+    exportUrl: "https://kf.kobotoolbox.org/api/v2/assets/aANBvz2WzdcwivjTaMXnW6/export-settings/es34wdGdQziZ2h9ruzxhqYN/data.csv",
+    assetUid: "aANBvz2WzdcwivjTaMXnW6"
+  }
+};
+const DEFAULT_STAFF_SECTOR = STAFF_SECTORS["north-west"];
+const STAFF_SECTORS_BY_KEY = new Map(Object.entries(STAFF_SECTORS));
+const STAFF_SECTORS_BY_PAGE_PATH = new Map(
+  Object.values(STAFF_SECTORS).map(sector => [sector.pagePath, sector])
+);
+const STAFF_SECTORS_BY_RECORDS_PATH = new Map(
+  Object.values(STAFF_SECTORS).map(sector => [sector.recordsPath, sector])
+);
+const STAFF_SECTORS_BY_PREVIEW_PATH = new Map(
+  Object.values(STAFF_SECTORS).map(sector => [sector.correctionPreviewPath, sector])
+);
+const STAFF_SECTORS_BY_APPLY_PATH = new Map(
+  Object.values(STAFF_SECTORS).map(sector => [sector.correctionApplyPath, sector])
+);
 const encoder = new TextEncoder();
 
 const BREAKDOWNS = [
@@ -538,6 +571,8 @@ async function startGoogleLogin(request, env) {
   }
   if (!authIsConfigured(request, env)) return loginConfigurationError();
 
+  const requestedPath = new URL(request.url).searchParams.get("next");
+  const destination = STAFF_SECTORS_BY_PAGE_PATH.get(requestedPath) || DEFAULT_STAFF_SECTOR;
   const state = randomBase64Url(32);
   const verifier = randomBase64Url(32);
   const challenge = base64UrlEncode(new Uint8Array(
@@ -556,7 +591,12 @@ async function startGoogleLogin(request, env) {
   }).toString();
 
   return redirectResponse(authorizationUrl.toString(), [
-    cookie(OAUTH_STATE_COOKIE, `${state}.${verifier}`, GOOGLE_CALLBACK_PATH, OAUTH_STATE_TTL)
+    cookie(
+      OAUTH_STATE_COOKIE,
+      `${state}.${verifier}.${destination.key}`,
+      GOOGLE_CALLBACK_PATH,
+      OAUTH_STATE_TTL
+    )
   ]);
 }
 
@@ -648,7 +688,12 @@ async function completeGoogleLogin(request, env, url) {
   }
   const state = url.searchParams.get("state") || "";
   const stateCookie = getCookie(request, OAUTH_STATE_COOKIE).split(".");
-  if (stateCookie.length !== 2 ||
+  const destination = stateCookie.length === 3
+    ? STAFF_SECTORS_BY_KEY.get(stateCookie[2])
+    : stateCookie.length === 2
+      ? DEFAULT_STAFF_SECTOR
+      : null;
+  if (!destination ||
       stateCookie[0] !== state ||
       !/^[A-Za-z0-9_-]{40,50}$/.test(stateCookie[1])) {
     return privateResponse("The sign-in request expired or was invalid. Please try again.", 400, {
@@ -683,25 +728,25 @@ async function completeGoogleLogin(request, env, url) {
   }
 
   const session = await createSession(result.email, env);
-  return redirectResponse(STAFF_PAGE_PATH, [
+  return redirectResponse(destination.pagePath, [
     clearState,
     cookie(STAFF_SESSION_COOKIE, session, "/", STAFF_SESSION_TTL)
   ]);
 }
 
-async function serveStaffPage(request, env) {
+async function serveStaffPage(request, env, sector) {
   if (request.method !== "GET") {
     return privateResponse("Method not allowed.", 405, { "Allow": "GET" });
   }
   if (!authIsConfigured(request, env)) return loginConfigurationError();
   if (!await authenticatedEmail(request, env)) {
-    return redirectResponse("/auth/login");
+    return redirectResponse(`/auth/login?next=${encodeURIComponent(sector.pagePath)}`);
   }
   if (!env.ASSETS) {
     return privateResponse("The staff directory page is not configured.", 503);
   }
 
-  const assetUrl = new URL("/staff-north-west.html", request.url);
+  const assetUrl = new URL(sector.pageAssetPath, request.url);
   let asset;
   try {
     asset = await env.ASSETS.fetch(new Request(assetUrl));
@@ -713,7 +758,13 @@ async function serveStaffPage(request, env) {
     console.error("Could not load the staff directory asset. HTTP", asset.status);
     return privateResponse("The staff directory page is unavailable.", 500);
   }
-  return privateResponse(asset.body, 200, {
+  const otherSector = STAFF_SECTORS[sector.key === "east" ? "north-west" : "east"];
+  const html = (await asset.text())
+    .replaceAll("{{sectorKey}}", sector.key)
+    .replaceAll("{{sectorTitle}}", sector.title)
+    .replaceAll("{{otherSectorPath}}", otherSector.pagePath)
+    .replaceAll("{{otherSectorTitle}}", otherSector.title);
+  return privateResponse(html, 200, {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "Vary": "Cookie"
@@ -740,7 +791,7 @@ async function serveStaffAsset(request, env, url) {
   });
 }
 
-async function serveStaffRecords(request, env) {
+async function serveStaffRecords(request, env, sector) {
   if (request.method !== "GET") {
     return privateJson({ error: "Method not allowed." }, 405);
   }
@@ -751,13 +802,12 @@ async function serveStaffRecords(request, env) {
     return privateJson({ error: "Sign-in is required." }, 401);
   }
 
-  const route = EXPORTS["/statistics/north-west"];
   const headers = { "Accept": "text/csv" };
   if (env.KOBO_TOKEN) headers.Authorization = `Token ${env.KOBO_TOKEN}`;
 
   let upstream;
   try {
-    upstream = await fetch(route.url, {
+    upstream = await fetch(sector.exportUrl, {
       method: "GET",
       headers,
       redirect: "follow"
@@ -1000,8 +1050,8 @@ async function fetchKoboJson(url, env) {
   return response.json();
 }
 
-async function getCorrectionContext(submissionId, env) {
-  const base = `https://kf.kobotoolbox.org/api/v2/assets/${NORTH_WEST_ASSET_UID}`;
+async function getCorrectionContext(submissionId, env, sector) {
+  const base = `https://kf.kobotoolbox.org/api/v2/assets/${sector.assetUid}`;
   const [record, content] = await Promise.all([
     fetchKoboJson(`${base}/data/${submissionId}/?format=json`, env),
     fetchKoboJson(`${base}/content/?format=json`, env)
@@ -1063,7 +1113,7 @@ async function authorizeCorrectionRequest(request, env) {
   return { email, submissionId: Number(body.submissionId), body };
 }
 
-async function serveCorrectionPreview(request, env) {
+async function serveCorrectionPreview(request, env, sector) {
   if (request.method !== "POST") {
     return privateJson({ error: "Method not allowed." }, 405);
   }
@@ -1071,7 +1121,7 @@ async function serveCorrectionPreview(request, env) {
   if (authorization.response) return authorization.response;
 
   try {
-    const { record, plan } = await getCorrectionContext(authorization.submissionId, env);
+    const { record, plan } = await getCorrectionContext(authorization.submissionId, env, sector);
     if (plan.error) return privateJson({ error: plan.error }, 409);
     const reviewToken = await signCorrectionReview({
       submissionId: authorization.submissionId,
@@ -1090,7 +1140,7 @@ async function serveCorrectionPreview(request, env) {
   }
 }
 
-async function serveCorrectionApply(request, env) {
+async function serveCorrectionApply(request, env, sector) {
   if (request.method !== "POST") {
     return privateJson({ error: "Method not allowed." }, 405);
   }
@@ -1108,7 +1158,7 @@ async function serveCorrectionApply(request, env) {
   }
 
   try {
-    const { record, plan } = await getCorrectionContext(authorization.submissionId, env);
+    const { record, plan } = await getCorrectionContext(authorization.submissionId, env, sector);
     if (plan.error || plan.fingerprint !== claims.fingerprint) {
       return privateJson({
         error: plan.error || "تغير السجل منذ المعاينة؛ أعد مراجعة القيم قبل الحفظ."
@@ -1116,7 +1166,7 @@ async function serveCorrectionApply(request, env) {
     }
 
     const updateResponse = await fetch(
-      `https://kf.kobotoolbox.org/api/v2/assets/${NORTH_WEST_ASSET_UID}/data/bulk/`,
+      `https://kf.kobotoolbox.org/api/v2/assets/${sector.assetUid}/data/bulk/`,
       {
         method: "PATCH",
         headers: {
@@ -1139,7 +1189,7 @@ async function serveCorrectionApply(request, env) {
     }
 
     const verification = await fetchKoboJson(
-      `https://kf.kobotoolbox.org/api/v2/assets/${NORTH_WEST_ASSET_UID}/data/${authorization.submissionId}/?format=json`,
+      `https://kf.kobotoolbox.org/api/v2/assets/${sector.assetUid}/data/${authorization.submissionId}/?format=json`,
       env
     );
     const verified = Object.entries(plan.patch).every(([field, value]) =>
@@ -1212,15 +1262,15 @@ export default {
         }
       );
     }
-    if (url.pathname === STAFF_PAGE_PATH) return serveStaffPage(request, env);
+    const pageSector = STAFF_SECTORS_BY_PAGE_PATH.get(url.pathname);
+    if (pageSector) return serveStaffPage(request, env, pageSector);
     if (STAFF_ASSET_PATHS.has(url.pathname)) return serveStaffAsset(request, env, url);
-    if (url.pathname === STAFF_RECORDS_PATH) return serveStaffRecords(request, env);
-    if (url.pathname === STAFF_CORRECTION_PREVIEW_PATH) {
-      return serveCorrectionPreview(request, env);
-    }
-    if (url.pathname === STAFF_CORRECTION_APPLY_PATH) {
-      return serveCorrectionApply(request, env);
-    }
+    const recordsSector = STAFF_SECTORS_BY_RECORDS_PATH.get(url.pathname);
+    if (recordsSector) return serveStaffRecords(request, env, recordsSector);
+    const previewSector = STAFF_SECTORS_BY_PREVIEW_PATH.get(url.pathname);
+    if (previewSector) return serveCorrectionPreview(request, env, previewSector);
+    const applySector = STAFF_SECTORS_BY_APPLY_PATH.get(url.pathname);
+    if (applySector) return serveCorrectionApply(request, env, applySector);
 
     const origin = request.headers.get("Origin") || "";
     const allowedOrigin = env.ALLOWED_ORIGIN;

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#2563eb">
-    <title>دليل سجلات القطاع الشمالي الغربي</title>
+    <title>دليل سجلات {{sectorTitle}}</title>
     <link rel="stylesheet" href="/staff/assets/css/base.css">
     <link rel="stylesheet" href="/staff/assets/css/directory.css">
     <link rel="stylesheet" href="/staff/assets/css/table.css">
@@ -12,15 +12,16 @@
     <link rel="stylesheet" href="/staff/assets/css/responsive.css">
     <script type="module" src="/staff/assets/js/main.js"></script>
 </head>
-<body>
+<body data-sector="{{sectorKey}}">
 <main class="container">
     <div class="toolbar">
         <a href="https://ammarhelalsy.github.io/TriangleMath/TriangleMath/statistics.html">العودة إلى الإحصاء</a>
+        <a href="{{otherSectorPath}}">دليل سجلات {{otherSectorTitle}}</a>
         <form action="/auth/logout" method="post">
             <button type="submit">تسجيل الخروج</button>
         </form>
     </div>
-    <h1>دليل سجلات القطاع الشمالي الغربي</h1>
+    <h1>دليل سجلات {{sectorTitle}}</h1>
     <p class="subtitle">كل صف يعرض قيم Kobo الأصلية دون إعادة محاذاة تلقائية. تُرتّب النتائج حسب الاسم، ثم الكنية، ثم اسم الأب، ثم اسم الجد. لا يُحفظ أي تصحيح قبل مراجعتك وموافقتك. الوصول مخصص للموظفين المخولين.</p>
 
     <div class="filters">

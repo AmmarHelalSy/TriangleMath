@@ -6,13 +6,14 @@ This project contains a Cloudflare Worker that fetches KoboToolbox exports serve
 
 - `/` returns the existing martyr-directory CSV to `martyrApp.html`.
 - `/statistics/north-west` returns aggregate statistics for the north-west sector. It does not return names, IDs, phone numbers, addresses, notes, or raw CSV rows.
-- `/staff/north-west` serves the north-west record directory after staff sign-in.
-- `/staff/api/north-west/records` returns all CSV columns and records only to an authenticated, allowlisted staff account.
-- `/staff/api/north-west/corrections/preview` prepares a read-only before/after preview for one detected shifted record.
-- `/staff/api/north-west/corrections/apply` writes one explicitly approved correction to Kobo, then verifies the saved values.
+- `/staff/north-west` and `/staff/east` serve their sector record directories after staff sign-in.
+- `/staff/api/{sector}/records` returns that sector's CSV columns and records only to an authenticated, allowlisted staff account.
+- `/staff/api/{sector}/corrections/preview` prepares a read-only before/after preview for one detected shifted record.
+- `/staff/api/{sector}/corrections/apply` writes one explicitly approved correction to that sector's Kobo asset, then verifies the saved values.
 - `/auth/login`, `/auth/callback`, and `/auth/logout` provide Google sign-in and session management.
 
 The export routes are explicitly allowlisted in `index.js`; the Worker is not an arbitrary URL proxy.
+The east staff directory reads the Kobo export setting `es34wdGdQziZ2h9ruzxhqYN` from asset `aANBvz2WzdcwivjTaMXnW6`. East records and corrections use that asset only; its export is not exposed as a public Worker route.
 The staff page is served by this Worker, not GitHub Pages, so the page and its authenticated data endpoint share the same origin. Staff records are never added to the public service-worker cache.
 Statistics detect the known legacy missing alternate-birthdate cell when the alternate-date field contains a phone number and the following phone/residence cells are blank or match the expected residence/house-number pattern, then insert one blank cell before the phone for aggregation. The staff directory uses the same detection to flag candidates but leaves their source rows unaligned so staff can see the original values and decide whether to correct them. Detection accepts Arabic-Indic and Persian numerals. Other row-shift patterns are left unchanged.
 
@@ -56,11 +57,11 @@ wrangler secret put KOBO_TOKEN
 
 Paste the KoboToolbox API token when prompted. The token stays on Cloudflare and is never sent to the browser or committed to GitHub.
 
-The same secret is used for both exports and the protected correction workflow. It must have permission to edit submissions in the north-west Kobo asset for write-back to work. If both exports are public and work without authentication, leave `KOBO_TOKEN` unset; the directory remains read-only in that case.
+The same secret is used for both exports and the protected correction workflow. It must have permission to read and edit submissions in each Kobo asset for that sector's write-back to work. If an export is public and works without authentication, leave `KOBO_TOKEN` unset; its directory remains read-only in that case.
 
 ## 4. Configure staff sign-in
 
-The full north-west export is restricted to Google accounts explicitly listed in `ALLOWED_STAFF_EMAILS`. Until all settings are present and valid, the staff page and data endpoint fail closed.
+Both full sector exports are restricted to Google accounts explicitly listed in `ALLOWED_STAFF_EMAILS`. Until all settings are present and valid, the staff pages and data endpoints fail closed.
 
 1. In Google Cloud Console, create an OAuth client ID for a **Web application**. Add this exact authorized redirect URI:
    `https://triangle-math-kobo-proxy.helal-deutschland-1c1.workers.dev/auth/callback`
@@ -90,7 +91,7 @@ The staff directory uses a short-lived, signed, HttpOnly session cookie, validat
 ## 5. Verify
 
 - Open the GitHub Pages `martyrApp.html` page and the north-west sector statistics page.
-- Follow the staff-directory link and verify that an allowlisted Google account can sign in and view records, while a non-allowlisted account cannot.
+- Open both `/staff/north-west` and `/staff/east`; verify that an allowlisted Google account can sign in and view the matching sector records, while a non-allowlisted account cannot.
 - For any candidate correction, inspect every before/after value. Only use the save checkbox after confirming the proposed values are correct; verify the result in Kobo.
 - Check that the martyr directory search/place filters work and the staff directory search/pagination work.
 - Use the Reload data button to verify a fresh request.

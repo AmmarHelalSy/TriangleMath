@@ -112,7 +112,7 @@ async function loadRecords() {
         page = 1;
         render();
     } catch (error) {
-        console.error("Could not load the north-west staff directory:", error);
+        console.error("Could not load the staff directory:", error);
         message.className = "message error";
         message.textContent = "تعذّر تحميل السجلات. تحقّق من إعداد KoboToolbox ثم أعد المحاولة.";
     } finally {

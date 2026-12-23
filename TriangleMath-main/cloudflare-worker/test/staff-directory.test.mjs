@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { test } from "node:test";
 
-const pageUrl = new URL("../public/staff-north-west.html", import.meta.url);
+const pageUrl = new URL("../public/staff-directory.html", import.meta.url);
 const html = await readFile(pageUrl, "utf8");
 const assets = new URL("../public/staff/assets/", import.meta.url);
 // Die ES-Module werden für das Test-DOM in Abhängigkeitsreihenfolge zu einem Skript verbunden.
@@ -53,7 +53,7 @@ class FakeElement {
   showModal() {}
 }
 
-function createPage(data, previewData) {
+function createPage(data, previewData, sector = "north-west") {
   const elements = new Map();
   const ids = [
     "search",
@@ -88,6 +88,7 @@ function createPage(data, previewData) {
   elements.get("pageSize").value = "25";
 
   const document = {
+    body: { dataset: { sector } },
     getElementById: id => elements.get(id),
     createElement: () => new FakeElement(),
     createDocumentFragment: () => Object.assign(new FakeElement(), { isFragment: true })
@@ -104,7 +105,8 @@ function createPage(data, previewData) {
     Option: FakeOption,
     fetch: async (url, init) => {
       elements.fetchRequests.push({ url, init });
-      const responseData = url === "/staff/api/north-west/corrections/preview"
+      const apiBase = `/staff/api/${sector}`;
+      const responseData = url === `${apiBase}/corrections/preview`
         ? previewData
         : data;
       return {
@@ -201,6 +203,28 @@ test("correction preview shows the full before-and-after record and waits for ap
   assert.equal(elements.get("applyCorrection").disabled, true);
   assert.equal(elements.fetchRequests.length, 2);
   assert.equal(elements.fetchRequests[1].url, "/staff/api/north-west/corrections/preview");
+});
+
+test("east staff directory uses its own records and correction endpoints", async () => {
+  const elements = createPage({
+    headers: ["_id", "الاسم"],
+    records: [["123", "مها"]],
+    correctedRows: 1,
+    correctionCandidates: [{
+      submissionId: "123",
+      sourceRecord: ["123", "مها"]
+    }]
+  }, {
+    submissionId: 123,
+    reviewToken: "east-preview",
+    preview: [{ label: "الاسم", before: "مها", after: "مها" }]
+  }, "east");
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(elements.fetchRequests[0].url, "/staff/api/east/records");
+  const reviewButton = elements.get("correctionCandidateRecords").children[0].children[2].children[0];
+  await reviewButton.listeners.click();
+  assert.equal(elements.fetchRequests[1].url, "/staff/api/east/corrections/preview");
 });
 
 test("small-screen CSS keeps each result as one horizontally scrollable table row", async () => {
