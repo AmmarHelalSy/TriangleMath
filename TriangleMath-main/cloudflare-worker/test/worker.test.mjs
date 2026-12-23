@@ -533,7 +533,7 @@ test("east staff page renders the shared protected directory for the east sector
   const html = await response.text();
   assert.match(html, /<title>القطاع الشرقي<\/title>/);
   assert.match(html, /data-sector="east"/);
-  assert.match(html, /href="\/staff\/north-west">القطاع الشمالي الغربي/);
+  assert.match(html, /href="\/staff\/middle-west">القطاع الغربي الأوسط/);
   assert.match(response.headers.get("content-security-policy"), /connect-src 'self'/);
 });
 
@@ -663,6 +663,65 @@ test("east statistics route uses the east export and never exposes raw records",
   assert.equal(JSON.stringify(data).includes("مها"), false);
   assert.equal(JSON.stringify(data).includes("7351"), false);
   assert.ok(Array.isArray(data.breakdowns));
+});
+
+test("the remaining sector routes use only their configured Kobo exports", async () => {
+  const sectors = [
+    ["middle-west", "anJJVQhZAKcrznEmGMH3gK", "esaLJDddxkWGSkebdxHWnta"],
+    ["south-west", "ayYoTGYb6Fbei8fxDcEGYc", "esEj2Cm8UQvrkd9ZjzBm6pK"],
+    ["gasbiyah", "a2wkqJBTD56tS83g2DhvBh", "esm2vfkEprYEtbVCY3Pr5Vw"],
+    ["khaldyah", "aoDA8Qp5wCyc3suyNftLq8", "esnULztbLxFPjbJJ2oYPxZA"],
+    ["diffah", "aVAkaVTE4jKXbX6C8KRt3t", "es8m4ifbaLqs9jPk6ZVW44J"],
+    ["hbub-alrih", "aZfWLZCpzS2xPWyu24APon", "eswvQJiaqu3KEWkzMrxqBQU"],
+    ["jasmyah", "aiS2YTWUbprnByeDVKj7Xq", "esv2vi3aGCKU2wC6Lmf68GP"],
+    ["jludiya", "a7Ahqkt3PA28S9VkqKsMps", "esQJJDBJ2NKk9KFx3so3HCG"],
+    ["aboudiyah", "aURJ2yvCPBua87V8DACs7L", "esBW3Qx9RdtJbqwQ4Shn6En"],
+    ["aminiyah", "aSeDzKEsHhfH3rsua5wWHv", "esYam6gTNw9Rrw7XM5C74Qw"]
+  ];
+  const sessionCookie = await signInAsStaff("/staff/middle-west");
+  for (const [key, assetUid, exportUid] of sectors) {
+    const expectedUrl =
+      `https://kf.kobotoolbox.org/api/v2/assets/${assetUid}/export-settings/${exportUid}/data.csv`;
+    globalThis.fetch = async (input, init = {}) => {
+      assert.equal(String(input), expectedUrl);
+      assert.equal(init.headers.Authorization, "Token test-kobo-token");
+      return new Response(
+        "__002,__010,__013,__014,__015,__016,__017,__018,__019,__020,__023,__025\n2,_,_,_,0%,_,_,_,_,_,__,__",
+        { headers: { "Content-Type": "text/csv; charset=utf-8" } }
+      );
+    };
+
+    const statsResponse = await worker.fetch(
+      new Request(`${workerOrigin}/statistics/${key}`, {
+        headers: { Origin: env.ALLOWED_ORIGIN }
+      }),
+      env
+    );
+    assert.equal(statsResponse.status, 200, key);
+    const statistics = await statsResponse.json();
+    assert.equal(statistics.households, 1, key);
+    assert.equal(statistics.individuals, 2, key);
+  }
+
+  for (const [key, assetUid, exportUid] of sectors) {
+    const expectedUrl =
+      `https://kf.kobotoolbox.org/api/v2/assets/${assetUid}/export-settings/${exportUid}/data.csv`;
+    globalThis.fetch = async (input, init = {}) => {
+      assert.equal(String(input), expectedUrl);
+      assert.equal(init.headers.Authorization, "Token test-kobo-token");
+      return new Response("_id,_uuid\n123,uuid", {
+        headers: { "Content-Type": "text/csv; charset=utf-8" }
+      });
+    };
+    const recordsResponse = await worker.fetch(
+      new Request(`${workerOrigin}/staff/api/${key}/records`, {
+        headers: { Cookie: sessionCookie }
+      }),
+      env
+    );
+    assert.equal(recordsResponse.status, 200, key);
+    assert.deepEqual((await recordsResponse.json()).records, [["123", "uuid"]], key);
+  }
 });
 
 test("north-west statistics aggregate correctly aligned legacy rows", async () => {

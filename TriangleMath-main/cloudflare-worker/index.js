@@ -10,6 +10,46 @@ const EXPORTS = {
   "/statistics/east": {
     url: "https://kf.kobotoolbox.org/api/v2/assets/aANBvz2WzdcwivjTaMXnW6/export-settings/es34wdGdQziZ2h9ruzxhqYN/data.csv",
     format: "statistics"
+  },
+  "/statistics/middle-west": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/anJJVQhZAKcrznEmGMH3gK/export-settings/esaLJDddxkWGSkebdxHWnta/data.csv",
+    format: "statistics"
+  },
+  "/statistics/south-west": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/ayYoTGYb6Fbei8fxDcEGYc/export-settings/esEj2Cm8UQvrkd9ZjzBm6pK/data.csv",
+    format: "statistics"
+  },
+  "/statistics/gasbiyah": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/a2wkqJBTD56tS83g2DhvBh/export-settings/esm2vfkEprYEtbVCY3Pr5Vw/data.csv",
+    format: "statistics"
+  },
+  "/statistics/khaldyah": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/aoDA8Qp5wCyc3suyNftLq8/export-settings/esnULztbLxFPjbJJ2oYPxZA/data.csv",
+    format: "statistics"
+  },
+  "/statistics/diffah": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/aVAkaVTE4jKXbX6C8KRt3t/export-settings/es8m4ifbaLqs9jPk6ZVW44J/data.csv",
+    format: "statistics"
+  },
+  "/statistics/hbub-alrih": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/aZfWLZCpzS2xPWyu24APon/export-settings/eswvQJiaqu3KEWkzMrxqBQU/data.csv",
+    format: "statistics"
+  },
+  "/statistics/jasmyah": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/aiS2YTWUbprnByeDVKj7Xq/export-settings/esv2vi3aGCKU2wC6Lmf68GP/data.csv",
+    format: "statistics"
+  },
+  "/statistics/jludiya": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/a7Ahqkt3PA28S9VkqKsMps/export-settings/esQJJDBJ2NKk9KFx3so3HCG/data.csv",
+    format: "statistics"
+  },
+  "/statistics/aboudiyah": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/aURJ2yvCPBua87V8DACs7L/export-settings/esBW3Qx9RdtJbqwQ4Shn6En/data.csv",
+    format: "statistics"
+  },
+  "/statistics/aminiyah": {
+    url: "https://kf.kobotoolbox.org/api/v2/assets/aSeDzKEsHhfH3rsua5wWHv/export-settings/esYam6gTNw9Rrw7XM5C74Qw/data.csv",
+    format: "statistics"
   }
 };
 
@@ -54,10 +94,121 @@ const STAFF_SECTORS = {
     correctionApplyPath: "/staff/api/east/corrections/apply",
     exportUrl: "https://kf.kobotoolbox.org/api/v2/assets/aANBvz2WzdcwivjTaMXnW6/export-settings/es34wdGdQziZ2h9ruzxhqYN/data.csv",
     assetUid: "aANBvz2WzdcwivjTaMXnW6"
+  },
+  "middle-west": {
+    key: "middle-west",
+    title: "القطاع الغربي الأوسط",
+    pagePath: "/staff/middle-west",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/middle-west/records",
+    correctionPreviewPath: "/staff/api/middle-west/corrections/preview",
+    correctionApplyPath: "/staff/api/middle-west/corrections/apply",
+    exportUrl: EXPORTS["/statistics/middle-west"].url,
+    assetUid: "anJJVQhZAKcrznEmGMH3gK"
+  },
+  "south-west": {
+    key: "south-west",
+    title: "القطاع الغربي الجنوبي",
+    pagePath: "/staff/south-west",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/south-west/records",
+    correctionPreviewPath: "/staff/api/south-west/corrections/preview",
+    correctionApplyPath: "/staff/api/south-west/corrections/apply",
+    exportUrl: EXPORTS["/statistics/south-west"].url,
+    assetUid: "ayYoTGYb6Fbei8fxDcEGYc"
+  },
+  gasbiyah: {
+    key: "gasbiyah",
+    title: "قطاع الغاصبية",
+    pagePath: "/staff/gasbiyah",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/gasbiyah/records",
+    correctionPreviewPath: "/staff/api/gasbiyah/corrections/preview",
+    correctionApplyPath: "/staff/api/gasbiyah/corrections/apply",
+    exportUrl: EXPORTS["/statistics/gasbiyah"].url,
+    assetUid: "a2wkqJBTD56tS83g2DhvBh"
+  },
+  khaldyah: {
+    key: "khaldyah",
+    title: "الخالدية",
+    pagePath: "/staff/khaldyah",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/khaldyah/records",
+    correctionPreviewPath: "/staff/api/khaldyah/corrections/preview",
+    correctionApplyPath: "/staff/api/khaldyah/corrections/apply",
+    exportUrl: EXPORTS["/statistics/khaldyah"].url,
+    assetUid: "aoDA8Qp5wCyc3suyNftLq8"
+  },
+  diffah: {
+    key: "diffah",
+    title: "الضفة",
+    pagePath: "/staff/diffah",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/diffah/records",
+    correctionPreviewPath: "/staff/api/diffah/corrections/preview",
+    correctionApplyPath: "/staff/api/diffah/corrections/apply",
+    exportUrl: EXPORTS["/statistics/diffah"].url,
+    assetUid: "aVAkaVTE4jKXbX6C8KRt3t"
+  },
+  "hbub-alrih": {
+    key: "hbub-alrih",
+    title: "هبوب الريح",
+    pagePath: "/staff/hbub-alrih",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/hbub-alrih/records",
+    correctionPreviewPath: "/staff/api/hbub-alrih/corrections/preview",
+    correctionApplyPath: "/staff/api/hbub-alrih/corrections/apply",
+    exportUrl: EXPORTS["/statistics/hbub-alrih"].url,
+    assetUid: "aZfWLZCpzS2xPWyu24APon"
+  },
+  jasmyah: {
+    key: "jasmyah",
+    title: "الجسمية",
+    pagePath: "/staff/jasmyah",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/jasmyah/records",
+    correctionPreviewPath: "/staff/api/jasmyah/corrections/preview",
+    correctionApplyPath: "/staff/api/jasmyah/corrections/apply",
+    exportUrl: EXPORTS["/statistics/jasmyah"].url,
+    assetUid: "aiS2YTWUbprnByeDVKj7Xq"
+  },
+  jludiya: {
+    key: "jludiya",
+    title: "الجلودية",
+    pagePath: "/staff/jludiya",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/jludiya/records",
+    correctionPreviewPath: "/staff/api/jludiya/corrections/preview",
+    correctionApplyPath: "/staff/api/jludiya/corrections/apply",
+    exportUrl: EXPORTS["/statistics/jludiya"].url,
+    assetUid: "a7Ahqkt3PA28S9VkqKsMps"
+  },
+  aboudiyah: {
+    key: "aboudiyah",
+    title: "العبودية",
+    pagePath: "/staff/aboudiyah",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/aboudiyah/records",
+    correctionPreviewPath: "/staff/api/aboudiyah/corrections/preview",
+    correctionApplyPath: "/staff/api/aboudiyah/corrections/apply",
+    exportUrl: EXPORTS["/statistics/aboudiyah"].url,
+    assetUid: "aURJ2yvCPBua87V8DACs7L"
+  },
+  aminiyah: {
+    key: "aminiyah",
+    title: "الأمينية",
+    pagePath: "/staff/aminiyah",
+    pageAssetPath: "/staff-directory.html",
+    recordsPath: "/staff/api/aminiyah/records",
+    correctionPreviewPath: "/staff/api/aminiyah/corrections/preview",
+    correctionApplyPath: "/staff/api/aminiyah/corrections/apply",
+    exportUrl: EXPORTS["/statistics/aminiyah"].url,
+    assetUid: "aSeDzKEsHhfH3rsua5wWHv"
   }
 };
 const DEFAULT_STAFF_SECTOR = STAFF_SECTORS["north-west"];
 const STAFF_SECTORS_BY_KEY = new Map(Object.entries(STAFF_SECTORS));
+const STAFF_SECTOR_LIST = Object.values(STAFF_SECTORS);
 const STAFF_SECTORS_BY_PAGE_PATH = new Map(
   Object.values(STAFF_SECTORS).map(sector => [sector.pagePath, sector])
 );
@@ -762,7 +913,8 @@ async function serveStaffPage(request, env, sector) {
     console.error("Could not load the staff directory asset. HTTP", asset.status);
     return privateResponse("The staff directory page is unavailable.", 500);
   }
-  const otherSector = STAFF_SECTORS[sector.key === "east" ? "north-west" : "east"];
+  const sectorIndex = STAFF_SECTOR_LIST.indexOf(sector);
+  const otherSector = STAFF_SECTOR_LIST[(sectorIndex + 1) % STAFF_SECTOR_LIST.length];
   const html = (await asset.text())
     .replaceAll("{{sectorKey}}", sector.key)
     .replaceAll("{{sectorTitle}}", sector.title)

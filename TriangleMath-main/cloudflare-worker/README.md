@@ -5,16 +5,15 @@ This project contains a Cloudflare Worker that fetches KoboToolbox exports serve
 ## Worker routes
 
 - `/` returns the existing martyr-directory CSV to `martyrApp.html`.
-- `/statistics/north-west` returns aggregate statistics for the north-west sector. It does not return names, IDs, phone numbers, addresses, notes, or raw CSV rows.
-- `/statistics/east` returns aggregate statistics for the east sector. It does not return names, IDs, phone numbers, addresses, notes, or raw CSV rows.
-- `/staff/north-west` and `/staff/east` serve their sector record directories after staff sign-in.
+- `/statistics/{sector}` returns aggregate statistics only for an explicitly allowlisted sector export; it never returns names, IDs, phone numbers, addresses, notes, or raw CSV rows.
+- `/staff/{sector}` serves that sector's record directory after staff sign-in.
 - `/staff/api/{sector}/records` returns that sector's CSV columns and records only to an authenticated, allowlisted staff account.
 - `/staff/api/{sector}/corrections/preview` prepares a read-only before/after preview for one detected shifted record.
 - `/staff/api/{sector}/corrections/apply` writes one explicitly approved correction to that sector's Kobo asset, then verifies the saved values.
 - `/auth/login`, `/auth/callback`, and `/auth/logout` provide Google sign-in and session management.
 
 The export routes are explicitly allowlisted in `index.js`; the Worker is not an arbitrary URL proxy.
-The east staff directory reads the Kobo export setting `es34wdGdQziZ2h9ruzxhqYN` from asset `aANBvz2WzdcwivjTaMXnW6`. East records and corrections use that asset only; its export is not exposed as a public Worker route.
+The east staff directory reads the Kobo export setting `es34wdGdQziZ2h9ruzxhqYN` from asset `aANBvz2WzdcwivjTaMXnW6`. The additional sector exports are explicitly mapped one-to-one to their asset UIDs in `index.js`; public statistics routes expose only aggregates, while authenticated directories and corrections use only their corresponding asset.
 The staff page is served by this Worker, not GitHub Pages, so the page and its authenticated data endpoint share the same origin. Staff records are never added to the public service-worker cache.
 Statistics detect the known legacy missing alternate-birthdate cell when the alternate-date field contains a phone number and the following phone/residence cells are blank or match the expected residence/house-number pattern, then insert one blank cell before the phone for aggregation. The staff directory uses the same detection to flag candidates but leaves their source rows unaligned so staff can see the original values and decide whether to correct them. Detection accepts Arabic-Indic and Persian numerals. Other row-shift patterns are left unchanged.
 
