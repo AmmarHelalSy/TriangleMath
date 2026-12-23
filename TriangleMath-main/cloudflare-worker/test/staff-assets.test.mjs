@@ -10,7 +10,7 @@ const page = await readFile(new URL("../public/staff-directory.html", import.met
 
 test("every file the staff page links to exists and is a protected worker route", async () => {
   const paths = [...page.matchAll(/(?:href|src)="(\/staff\/assets\/[^"]+)"/g)].map(match => match[1]);
-  assert.equal(paths.length, 6);
+  assert.equal(paths.length, 8);
   const modules = ["api", "table", "records", "corrections", "utils"].map(n => `/staff/assets/js/${n}.js`);
   for (const path of [...paths, ...modules]) {
     await readFile(new URL(`../public${path}`, import.meta.url));

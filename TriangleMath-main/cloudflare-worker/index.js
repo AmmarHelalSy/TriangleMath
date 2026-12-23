@@ -59,6 +59,8 @@ const STAFF_ASSET_PATHS = new Set([
   "/staff/assets/css/table.css",
   "/staff/assets/css/dialog.css",
   "/staff/assets/css/responsive.css",
+  "/staff/assets/css/brand.css",
+  "/staff/assets/images/logo.jpg",
   "/staff/assets/js/utils.js",
   "/staff/assets/js/api.js",
   "/staff/assets/js/table.js",
@@ -922,7 +924,7 @@ async function serveStaffPage(request, env, sector) {
     .replaceAll("{{otherSectorTitle}}", otherSector.title);
   return privateResponse(html, 200, {
     "Content-Type": "text/html; charset=utf-8",
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "Vary": "Cookie"
   });
 }
@@ -942,7 +944,9 @@ async function serveStaffAsset(request, env, url) {
   return privateResponse(asset.body, 200, {
     "Content-Type": url.pathname.endsWith(".css")
       ? "text/css; charset=utf-8"
-      : "text/javascript; charset=utf-8",
+      : url.pathname.endsWith(".jpg")
+        ? "image/jpeg"
+        : "text/javascript; charset=utf-8",
     "Vary": "Cookie"
   });
 }

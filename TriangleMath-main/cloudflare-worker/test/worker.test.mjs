@@ -535,6 +535,30 @@ test("east staff page renders the shared protected directory for the east sector
   assert.match(html, /data-sector="east"/);
   assert.match(html, /href="\/staff\/middle-west">القطاع الغربي الأوسط/);
   assert.match(response.headers.get("content-security-policy"), /connect-src 'self'/);
+  assert.match(response.headers.get("content-security-policy"), /img-src 'self'/);
+});
+
+test("staff logo is served as JPEG only to authenticated staff", async () => {
+  const assetEnv = {
+    ...env,
+    ASSETS: {
+      fetch: async request => {
+        assert.equal(new URL(request.url).pathname, "/staff/assets/images/logo.jpg");
+        return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
+      }
+    }
+  };
+  const path = `${workerOrigin}/staff/assets/images/logo.jpg`;
+  const unauthenticated = await worker.fetch(new Request(path), assetEnv);
+  assert.equal(unauthenticated.status, 401);
+
+  const sessionCookie = await signInAsStaff();
+  const response = await worker.fetch(
+    new Request(path, { headers: { Cookie: sessionCookie } }),
+    assetEnv
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/jpeg");
 });
 
 test("jasmyah staff directory uses the requested Arabic title", async () => {
