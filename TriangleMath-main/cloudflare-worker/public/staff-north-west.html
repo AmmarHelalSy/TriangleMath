@@ -185,7 +185,7 @@
         </form>
     </div>
     <h1>دليل سجلات القطاع الشمالي الغربي</h1>
-    <p class="subtitle">كل صف مع جميع الأعمدة والقيم. تُرتّب النتائج حسب الاسم، ثم الكنية، ثم اسم الأب، ثم اسم الجد. تُعاد محاذاة السجلات القديمة عند اكتشاف غياب حقل تاريخ الميلاد البديل. الوصول مخصص للموظفين المخولين.</p>
+    <p class="subtitle">كل صف يعرض قيم Kobo الأصلية دون إعادة محاذاة تلقائية. تُرتّب النتائج حسب الاسم، ثم الكنية، ثم اسم الأب، ثم اسم الجد. لا يُحفظ أي تصحيح قبل مراجعتك وموافقتك. الوصول مخصص للموظفين المخولين.</p>
 
     <div class="filters">
         <div>
@@ -228,7 +228,7 @@
     <p id="message" class="message" role="status" aria-live="polite">جارٍ تحميل السجلات…</p>
     <section id="correctionCandidates" class="correction-candidates" hidden>
         <h2>سجلات تحتاج مراجعة قبل التصحيح</h2>
-        <p>هذه هي القيم الأصلية كما وردت من Kobo قبل محاذاة العرض. افتح المراجعة لمقارنة السجل الكامل قبل التصحيح وبعده.</p>
+        <p>هذه السجلات كما وردت من تصدير Kobo. لا يجري تعديلها قبل مراجعتك؛ افتح المراجعة لمقارنة السجل الكامل قبل التصحيح وبعده.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr id="correctionCandidateHeadings"></tr></thead>
@@ -419,8 +419,8 @@
             " من " + numberFormatter.format(matched.length) + " سجلًا (الإجمالي " +
             numberFormatter.format(records.length) + ")." +
             (correctedRows > 0
-                ? " تمت إعادة محاذاة " + numberFormatter.format(correctedRows) +
-                    " سجلًا للعرض فقط. لم تُعدّل هذه السجلات في Kobo."
+                ? " تم اكتشاف " + numberFormatter.format(correctedRows) +
+                    " سجلًا مزاحًا. لم يتم تعديلها؛ استخدم قسم المراجعة قبل أي تصحيح."
                 : "");
         pageInfo.textContent = "الصفحة " + numberFormatter.format(page) +
             " من " + numberFormatter.format(pageCount);

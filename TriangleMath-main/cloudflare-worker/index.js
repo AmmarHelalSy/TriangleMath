@@ -741,10 +741,11 @@ async function serveStaffRecords(request, env) {
   let correctedRows;
   let correctionCandidates;
   try {
-    const normalized = normalizeLegacyBirthDateRows(parseCsv(await upstream.text()));
-    rows = normalized.rows;
-    correctedRows = normalized.correctedRows;
-    correctionCandidates = normalized.correctionCandidates;
+    const sourceRows = parseCsv(await upstream.text());
+    const detection = normalizeLegacyBirthDateRows(sourceRows);
+    rows = sourceRows;
+    correctedRows = detection.correctedRows;
+    correctionCandidates = detection.correctionCandidates;
   } catch (error) {
     console.error("Could not parse the KoboToolbox staff export.", error);
     return privateJson({ error: "Could not parse the KoboToolbox export." }, 502);
