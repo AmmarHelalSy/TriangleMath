@@ -817,6 +817,16 @@ function labelValues(label) {
   return [];
 }
 
+function surveyQuestionName(question) {
+  return String(question.name || question.$autoname || "");
+}
+
+function surveyQuestionLabels(question) {
+  return Object.entries(question)
+    .filter(([key]) => key === "label" || key.startsWith("label::"))
+    .flatMap(([, value]) => labelValues(value));
+}
+
 function flattenSurveyFields(survey) {
   const fields = [];
   const groups = [];
@@ -827,18 +837,19 @@ function flattenSurveyFields(survey) {
   for (const question of survey) {
     const type = String(question.type || "").split(" ")[0].toLowerCase();
     if (type === "begin_group" || type === "begin_repeat") {
-      groups.push({ name: String(question.name || ""), isRepeat: type === "begin_repeat" });
+      groups.push({ name: surveyQuestionName(question), isRepeat: type === "begin_repeat" });
       continue;
     }
     if (type === "end_group" || type === "end_repeat") {
       groups.pop();
       continue;
     }
-    if (!question.name || excludedTypes.has(type)) continue;
+    const name = surveyQuestionName(question);
+    if (!name || excludedTypes.has(type)) continue;
     fields.push({
-      key: [...groups.map(group => group.name), String(question.name)].filter(Boolean).join("/"),
+      key: [...groups.map(group => group.name), name].filter(Boolean).join("/"),
       type,
-      labels: labelValues(question.label),
+      labels: surveyQuestionLabels(question),
       inRepeat: groups.some(group => group.isRepeat)
     });
   }

@@ -105,14 +105,14 @@ test("Kobo correction endpoints require an authenticated same-origin staff sessi
 test("Kobo correction requires a preview, explicit confirmation, and unchanged source values", async () => {
   const sessionCookie = await signInAsStaff();
   const survey = [
-    { type: "date", name: "birth_date", label: "تاريخ الميلاد" },
-    { type: "date", name: "alternate_birth_date", label: "تاريخ الميلاد البديل اذا لم ينجح السابق" },
-    { type: "text", name: "phone", label: "رقم الهاتف" },
-    { type: "select_one residence", name: "residence", label: "وضع الإقامة" },
-    { type: "text", name: "house_number", label: "رقم المنزل" },
-    { type: "text", name: "road", label: "الطريق" },
-    { type: "select_one sector", name: "sector", label: "القطاع" },
-    { type: "text", name: "notes", label: "ملاحظات" }
+    { type: "date", $autoname: "birth_date", "label::Arabic (ar)": "تاريخ الميلاد" },
+    { type: "date", $autoname: "alternate_birth_date", "label::Arabic (ar)": "تاريخ الميلاد البديل اذا لم ينجح السابق" },
+    { type: "text", $autoname: "phone", "label::Arabic (ar)": "رقم الهاتف" },
+    { type: "select_one residence", $autoname: "residence", "label::Arabic (ar)": "وضع الإقامة" },
+    { type: "text", $autoname: "house_number", "label::Arabic (ar)": "رقم المنزل" },
+    { type: "text", $autoname: "road", "label::Arabic (ar)": "الطريق" },
+    { type: "select_one sector", $autoname: "sector", "label::Arabic (ar)": "القطاع" },
+    { type: "text", $autoname: "notes", "label::Arabic (ar)": "ملاحظات" }
   ];
   const record = {
     _id: 123,
