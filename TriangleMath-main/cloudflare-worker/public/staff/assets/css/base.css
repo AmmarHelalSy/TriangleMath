@@ -1,0 +1,68 @@
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    padding: 20px;
+    color: #1e293b;
+    background: #f3f5f9;
+    font-family: Tahoma, Arial, sans-serif;
+}
+.container {
+    width: 1200px;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 30px;
+    border-radius: 15px;
+    background: white;
+    box-shadow: 0 4px 15px #0002;
+}
+.toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+a { color: #2563eb; font-weight: bold; text-decoration: none; }
+a:hover, a:focus-visible { text-decoration: underline; }
+h1 { margin: 0 0 8px; }
+.subtitle { margin: 0; color: #64748b; line-height: 1.6; }
+label {
+    display: block;
+    margin-bottom: 6px;
+    color: #475569;
+    font-size: 14px;
+    font-weight: bold;
+}
+input, select, button {
+    min-height: 42px;
+    padding: 9px 11px;
+    border-radius: 7px;
+    font: inherit;
+}
+input, select {
+    width: 100%;
+    border: 1px solid #cbd5e1;
+    background: white;
+    color: #1e293b;
+}
+button {
+    border: 0;
+    background: #2563eb;
+    color: white;
+    cursor: pointer;
+    font-weight: bold;
+}
+button:hover:not(:disabled) { background: #1d4ed8; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+input:focus, select:focus, button:focus-visible, a:focus-visible {
+    outline: 3px solid #93c5fd;
+    outline-offset: 2px;
+}
+.message {
+    padding: 14px;
+    border-radius: 8px;
+    background: #eff6ff;
+    color: #1e40af;
+    line-height: 1.5;
+}
+.message.error { background: #fef2f2; color: #991b1b; }

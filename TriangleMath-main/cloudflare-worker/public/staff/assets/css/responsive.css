@@ -1,0 +1,11 @@
+@media (max-width: 700px) {
+    body { padding: 8px; }
+    .container { padding: 18px 12px; }
+    .toolbar { align-items: flex-start; }
+    .filters { grid-template-columns: 1fr; }
+    .filters button { width: 100%; }
+    .table-wrap { max-height: 72vh; overflow: auto; }
+    table { width: max-content; min-width: 100%; }
+    th, td { max-width: none; white-space: nowrap; overflow-wrap: normal; }
+    .pagination { flex-wrap: wrap; }
+}

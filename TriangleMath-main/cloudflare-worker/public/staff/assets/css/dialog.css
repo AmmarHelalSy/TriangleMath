@@ -1,0 +1,31 @@
+.correction-dialog {
+    width: min(900px, calc(100vw - 24px));
+    max-height: 85vh;
+    overflow: auto;
+    border: 0;
+    border-radius: 12px;
+    padding: 22px;
+    color: #1e293b;
+    box-shadow: 0 20px 60px #0004;
+    direction: rtl;
+}
+.correction-dialog::backdrop { background: #0f172a99; }
+.correction-dialog h2 { margin: 0 0 10px; }
+.correction-dialog table { width: 100%; }
+.correction-dialog tr.changed { background: #fff7ed; }
+.correction-dialog th, .correction-dialog td {
+    max-width: 320px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.correction-confirmation {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin: 16px 0;
+    line-height: 1.6;
+}
+.correction-confirmation input { width: auto; min-height: auto; margin-top: 5px; }
+.correction-actions { display: flex; gap: 10px; justify-content: flex-start; }
+.correction-actions .secondary { background: #475569; }
+#correctionStatus { margin: 12px 0; }

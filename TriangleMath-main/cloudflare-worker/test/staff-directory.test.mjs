@@ -5,9 +5,14 @@ import { test } from "node:test";
 
 const pageUrl = new URL("../public/staff-north-west.html", import.meta.url);
 const html = await readFile(pageUrl, "utf8");
-const pageScript = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const assets = new URL("../public/staff/assets/", import.meta.url);
+// Die ES-Module werden für das Test-DOM in Abhängigkeitsreihenfolge zu einem Skript verbunden.
+const pageScript = (await Promise.all(
+  ["utils", "api", "table", "records", "corrections", "main"]
+    .map(name => readFile(new URL(`js/${name}.js`, assets), "utf8"))
+)).join("\n").replace(/^import .*$/gm, "").replace(/^export /gm, "");
 const martyrHtml = await readFile(
-  new URL("../../../TriangleMath/martyrApp.html", import.meta.url),
+  new URL("../../TriangleMath/martyrApp.html", import.meta.url),
   "utf8"
 );
 
@@ -198,8 +203,8 @@ test("correction preview shows the full before-and-after record and waits for ap
   assert.equal(elements.fetchRequests[1].url, "/staff/api/north-west/corrections/preview");
 });
 
-test("small-screen CSS keeps each result as one horizontally scrollable table row", () => {
-  const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+test("small-screen CSS keeps each result as one horizontally scrollable table row", async () => {
+  const style = await readFile(new URL("css/responsive.css", assets), "utf8");
   assert.match(style, /@media\s*\(max-width:\s*700px\)[\s\S]*?\.table-wrap\s*\{[^}]*overflow:\s*auto/);
   assert.doesNotMatch(style, /tbody\s+tr\s*\{[^}]*display:\s*block/);
   assert.doesNotMatch(style, /td\s*\{[^}]*display:\s*grid/);

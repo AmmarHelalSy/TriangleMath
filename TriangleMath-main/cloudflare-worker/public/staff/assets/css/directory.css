@@ -1,0 +1,20 @@
+.filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    align-items: end;
+    margin: 22px 0 12px;
+}
+.summary {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px 0;
+    color: #1d4ed8;
+    font-size: 14px;
+    font-weight: bold;
+}
+.correction-candidates { margin: 24px 0; }
+.correction-candidates h2 { margin: 0 0 8px; }
+.correction-candidates > p { color: #64748b; line-height: 1.6; }
+.correction-candidates .table-wrap { max-height: 60vh; }

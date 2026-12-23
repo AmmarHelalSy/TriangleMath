@@ -10,6 +10,19 @@ const EXPORTS = {
 };
 
 const STAFF_PAGE_PATH = "/staff/north-west";
+const STAFF_ASSET_PATHS = new Set([
+  "/staff/assets/css/base.css",
+  "/staff/assets/css/directory.css",
+  "/staff/assets/css/table.css",
+  "/staff/assets/css/dialog.css",
+  "/staff/assets/css/responsive.css",
+  "/staff/assets/js/utils.js",
+  "/staff/assets/js/api.js",
+  "/staff/assets/js/table.js",
+  "/staff/assets/js/records.js",
+  "/staff/assets/js/corrections.js",
+  "/staff/assets/js/main.js",
+]);
 const STAFF_RECORDS_PATH = "/staff/api/north-west/records";
 const STAFF_CORRECTION_PREVIEW_PATH = "/staff/api/north-west/corrections/preview";
 const STAFF_CORRECTION_APPLY_PATH = "/staff/api/north-west/corrections/apply";
@@ -694,7 +707,27 @@ async function serveStaffPage(request, env) {
   }
   return privateResponse(asset.body, 200, {
     "Content-Type": "text/html; charset=utf-8",
-    "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "Vary": "Cookie"
+  });
+}
+
+async function serveStaffAsset(request, env, url) {
+  if (request.method !== "GET") {
+    return privateResponse("Method not allowed.", 405, { "Allow": "GET" });
+  }
+  if (!authIsConfigured(request, env)) return loginConfigurationError();
+  if (!await authenticatedEmail(request, env)) {
+    return privateResponse("Sign-in is required.", 401);
+  }
+  const asset = await env.ASSETS?.fetch(new Request(url));
+  if (!asset?.ok) {
+    return privateResponse("Not found.", 404);
+  }
+  return privateResponse(asset.body, 200, {
+    "Content-Type": url.pathname.endsWith(".css")
+      ? "text/css; charset=utf-8"
+      : "text/javascript; charset=utf-8",
     "Vary": "Cookie"
   });
 }
@@ -1161,6 +1194,7 @@ export default {
       );
     }
     if (url.pathname === STAFF_PAGE_PATH) return serveStaffPage(request, env);
+    if (STAFF_ASSET_PATHS.has(url.pathname)) return serveStaffAsset(request, env, url);
     if (url.pathname === STAFF_RECORDS_PATH) return serveStaffRecords(request, env);
     if (url.pathname === STAFF_CORRECTION_PREVIEW_PATH) {
       return serveCorrectionPreview(request, env);
