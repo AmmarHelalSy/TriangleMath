@@ -1,6 +1,16 @@
 const API_BASES = new Map([
     ["north-west", "/staff/api/north-west"],
-    ["east", "/staff/api/east"]
+    ["east", "/staff/api/east"],
+    ["middle-west", "/staff/api/middle-west"],
+    ["south-west", "/staff/api/south-west"],
+    ["gasbiyah", "/staff/api/gasbiyah"],
+    ["khaldyah", "/staff/api/khaldyah"],
+    ["diffah", "/staff/api/diffah"],
+    ["hbub-alrih", "/staff/api/hbub-alrih"],
+    ["jasmyah", "/staff/api/jasmyah"],
+    ["jludiya", "/staff/api/jludiya"],
+    ["aboudiyah", "/staff/api/aboudiyah"],
+    ["aminiyah", "/staff/api/aminiyah"]
 ]);
 const API_BASE = API_BASES.get(document.body.dataset.sector);
 if (!API_BASE) throw new Error("The staff directory sector is not configured.");

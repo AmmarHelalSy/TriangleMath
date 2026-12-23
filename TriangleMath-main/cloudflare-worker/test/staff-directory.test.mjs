@@ -227,6 +227,36 @@ test("east staff directory uses its own records and correction endpoints", async
   assert.equal(elements.fetchRequests[1].url, "/staff/api/east/corrections/preview");
 });
 
+test("every additional staff sector selects its own records endpoint", async () => {
+  const sectors = [
+    "middle-west",
+    "south-west",
+    "gasbiyah",
+    "khaldyah",
+    "diffah",
+    "hbub-alrih",
+    "jasmyah",
+    "jludiya",
+    "aboudiyah",
+    "aminiyah"
+  ];
+  for (const sector of sectors) {
+    const elements = createPage({
+      headers: ["_id", "الاسم"],
+      records: [["123", "مها"]],
+      correctedRows: 0,
+      correctionCandidates: []
+    }, null, sector);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(
+      elements.fetchRequests[0].url,
+      `/staff/api/${sector}/records`,
+      sector
+    );
+    assert.equal(elements.get("results").hidden, false, sector);
+  }
+});
+
 test("small-screen CSS keeps each result as one horizontally scrollable table row", async () => {
   const style = await readFile(new URL("css/responsive.css", assets), "utf8");
   assert.match(style, /@media\s*\(max-width:\s*700px\)[\s\S]*?\.table-wrap\s*\{[^}]*overflow:\s*auto/);
